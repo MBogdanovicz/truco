@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/env.dart';
 import '../../data/auth_repository.dart';
+import '../../data/passkey/passkey_platform.dart';
 import '../../data/captcha/captcha.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../../ui/android_download_card.dart';
@@ -150,6 +151,32 @@ class _LoginState extends ConsumerState<LoginScreen> {
     });
   }
 
+  Future<void> _passkeySignIn() async {
+    await _run(() async {
+      final token = await ref.read(captchaProvider).solve(context);
+      try {
+        await ref
+            .read(authRepositoryProvider)
+            .signInWithPasskey(captchaToken: token);
+      } on PasskeyCancelled {
+        return;
+      } on NoPasskey {
+        setState(
+          () => _error =
+              'Nenhuma passkey do Truco! neste aparelho. Entre com o código '
+              'e crie uma em Configurações.',
+        );
+      } on PasskeyFailed catch (e) {
+        debugPrint('Passkey: $e');
+        setState(
+          () => _error =
+              'Não deu para entrar com a passkey. Entre com o código por '
+              'e-mail.',
+        );
+      }
+    });
+  }
+
   Future<void> _passwordSignIn() async {
     if (!_emailPattern.hasMatch(_email.text.trim()) || _password.text.isEmpty) {
       setState(() => _error = 'Digite o e-mail e a senha.');
@@ -270,6 +297,13 @@ class _LoginState extends ConsumerState<LoginScreen> {
                 ? _passwordSignIn
                 : _sendCode,
           ),
+          if (!_codeSent && !_withPassword && passkeysSupported) ...[
+            const SizedBox(height: 8),
+            AppTextButton(
+              label: 'Entrar com passkey',
+              onPressed: _passkeySignIn,
+            ),
+          ],
           if (!_codeSent && Env.isBeta) ...[
             const SizedBox(height: 8),
             AppTextButton(

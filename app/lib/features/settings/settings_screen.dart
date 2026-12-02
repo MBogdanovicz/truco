@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../config/env.dart';
 import '../../data/auth_repository.dart';
+import '../../data/passkey/passkey_platform.dart';
 import '../../data/game_prefs.dart';
 import '../../domain/game/rules.dart';
 import '../../domain/game/terms.dart';
@@ -182,6 +183,22 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
         const PushToggleTile(),
+        if (passkeysSupported &&
+            !(ref.watch(authRepositoryProvider).currentUser?.isGuest ?? true))
+          AppSection(
+            header: 'Entrar sem código',
+            footer:
+                'Com uma passkey, você entra com a digital ou o bloqueio de '
+                'tela do aparelho, sem esperar o código por e-mail. Ela fica '
+                'no gerenciador de senhas (Google ou iCloud).',
+            children: [
+              AppTile(
+                title: 'Criar passkey',
+                leading: const AppTileIcon(AppIcon.key, color: Colors.teal),
+                onTap: () => _createPasskey(context, ref),
+              ),
+            ],
+          ),
         if (Env.isBeta &&
             !(ref.watch(authRepositoryProvider).currentUser?.isGuest ?? true))
           AppSection(
@@ -200,6 +217,25 @@ class SettingsScreen extends ConsumerWidget {
         const SizedBox(height: 24),
       ],
     );
+  }
+
+  Future<void> _createPasskey(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref.read(authRepositoryProvider).registerPasskey();
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'Passkey criada. Da próxima vez, toque em "Entrar com passkey".',
+        );
+      }
+    } on PasskeyCancelled {
+      return;
+    } on Object catch (e) {
+      debugPrint('Passkey: $e');
+      if (context.mounted) {
+        showAppToast(context, 'Não foi possível criar a passkey agora.');
+      }
+    }
   }
 
   Future<void> _setPassword(BuildContext context, WidgetRef ref) async {

@@ -1,3 +1,6 @@
+// Passkeys are a beta API in Supabase Auth (enabled on purpose).
+// ignore_for_file: experimental_member_use
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/env.dart';
+import 'passkey/passkey_platform.dart';
 
 /// Signed-in user as the app sees it.
 class AppUser {
@@ -118,6 +122,37 @@ class AuthRepository {
   /// Whether this account already used its one free name change.
   bool get usedFreeRename =>
       _client?.auth.currentUser?.userMetadata?['free_rename'] == true;
+
+  /// Creates a passkey for the signed-in account on this device, so the
+  /// next sign-ins skip the e-mail code.
+  Future<void> registerPasskey() async {
+    final auth = _client!.auth;
+    final start = await auth.passkey.startRegistration(
+      friendlyName: auth.currentUser?.email,
+    );
+    final credential = await createPasskey(start.options);
+    await auth.passkey.verifyRegistration(
+      challengeId: start.challengeId,
+      credential: credential,
+    );
+  }
+
+  /// Signs in with a passkey saved on this device (or synced to it).
+  Future<void> signInWithPasskey({String? captchaToken}) async {
+    final auth = _client!.auth;
+    final start = await auth.passkey.startAuthentication(
+      captchaToken: captchaToken,
+    );
+    final credential = await getPasskey(start.options);
+    await auth.passkey.verifyAuthentication(
+      challengeId: start.challengeId,
+      credential: credential,
+    );
+  }
+
+  /// How many passkeys this account has.
+  Future<int> passkeyCount() async =>
+      (await _client!.auth.passkey.list()).length;
 
   /// Beta only: signing in with a password set on the account, so test
   /// accounts skip the e-mail code.
