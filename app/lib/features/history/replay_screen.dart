@@ -117,6 +117,50 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
     setState(() => _timer = null);
   }
 
+  /// Marks this hand (asking for an optional note), or unmarks it.
+  Future<void> _toggleMark(SavedGame g, HandMark? mark) async {
+    final history = ref.read(handHistoryProvider.notifier);
+    if (mark != null) {
+      history.unmark(g.id, _hand);
+      return;
+    }
+    final note = await _askNote('');
+    if (note == null) return;
+    history.mark(g.id, HandMark(hand: _hand, note: note));
+  }
+
+  Future<void> _editNote(SavedGame g, HandMark mark) async {
+    final note = await _askNote(mark.note);
+    if (note == null) return;
+    ref
+        .read(handHistoryProvider.notifier)
+        .mark(g.id, HandMark(hand: _hand, note: note));
+  }
+
+  /// The note for a marked hand; null if cancelled.
+  Future<String?> _askNote(String current) async {
+    final note = TextEditingController(text: current);
+    final ok = await showAppDialog<bool>(
+      context,
+      title: 'Marcar a mão $_hand',
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: AppTextField(
+          controller: note,
+          label: 'Nota (opcional)',
+          maxLength: 120,
+        ),
+      ),
+      actions: const [
+        AppDialogAction(label: 'Cancelar', value: false),
+        AppDialogAction(label: 'Salvar', value: true, isPrimary: true),
+      ],
+    );
+    final text = note.text.trim();
+    note.dispose();
+    return ok == true ? text : null;
+  }
+
   Future<void> _copy(SavedGame g) async {
     await Clipboard.setData(ClipboardData(text: g.export(hand: _hand)));
     if (mounted) {
@@ -167,70 +211,94 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (mark != null && mark.note.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        '🔖 ${mark.note}',
-                        style: const TextStyle(color: Colors.white70),
+                  if (mark != null)
+                    InkWell(
+                      onTap: () => _editNote(g, mark),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          mark.note.isEmpty
+                              ? '🔖 Mão marcada · toque para anotar'
+                              : '🔖 ${mark.note}',
+                          style: const TextStyle(color: Colors.white70),
+                        ),
                       ),
                     ),
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Mão anterior',
-                        color: Colors.white,
-                        onPressed: _hand > 1 ? () => _toHand(_hand - 1) : null,
-                        icon: const Icon(Icons.skip_previous),
-                      ),
-                      IconButton(
-                        tooltip: 'Voltar uma jogada',
-                        color: Colors.white,
-                        onPressed: _step > 0 ? () => _go(_step - 1) : null,
-                        icon: const Icon(Icons.chevron_left),
-                      ),
-                      IconButton(
-                        tooltip: _timer == null ? 'Reproduzir' : 'Pausar',
-                        color: Colors.white,
-                        onPressed: _togglePlay,
-                        icon: Icon(
-                          _timer == null ? Icons.play_arrow : Icons.pause,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Mão anterior',
+                          color: Colors.white,
+                          onPressed: _hand > 1
+                              ? () => _toHand(_hand - 1)
+                              : null,
+                          icon: const Icon(Icons.skip_previous),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Avançar uma jogada',
-                        color: Colors.white,
-                        onPressed: _step < _views.length - 1
-                            ? () => _go(_step + 1)
-                            : null,
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                      IconButton(
-                        tooltip: 'Próxima mão',
-                        color: Colors.white,
-                        onPressed: _hand < g.hands
-                            ? () => _toHand(_hand + 1)
-                            : null,
-                        icon: const Icon(Icons.skip_next),
-                      ),
-                      Expanded(
-                        child: Text(
-                          'Mão $_hand de ${g.hands}\n'
-                          '${_step + 1}/${_views.length}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
+                        IconButton(
+                          tooltip: 'Voltar uma jogada',
+                          color: Colors.white,
+                          onPressed: _step > 0 ? () => _go(_step - 1) : null,
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        IconButton(
+                          tooltip: _timer == null ? 'Reproduzir' : 'Pausar',
+                          color: Colors.white,
+                          onPressed: _togglePlay,
+                          icon: Icon(
+                            _timer == null ? Icons.play_arrow : Icons.pause,
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Copiar a mão',
-                        color: Colors.white,
-                        onPressed: () => _copy(g),
-                        icon: const Icon(Icons.copy),
-                      ),
-                    ],
+                        IconButton(
+                          tooltip: 'Avançar uma jogada',
+                          color: Colors.white,
+                          onPressed: _step < _views.length - 1
+                              ? () => _go(_step + 1)
+                              : null,
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                        IconButton(
+                          tooltip: 'Próxima mão',
+                          color: Colors.white,
+                          onPressed: _hand < g.hands
+                              ? () => _toHand(_hand + 1)
+                              : null,
+                          icon: const Icon(Icons.skip_next),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            'Mão $_hand de ${g.hands}\n'
+                            '${_step + 1}/${_views.length}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: const ValueKey('replay-mark'),
+                          tooltip: mark == null
+                              ? 'Marcar a mão'
+                              : 'Desmarcar a mão',
+                          color: mark == null ? Colors.white : Colors.amber,
+                          onPressed: () => _toggleMark(g, mark),
+                          icon: Icon(
+                            mark == null
+                                ? Icons.bookmark_add_outlined
+                                : Icons.bookmark,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Copiar a mão',
+                          color: Colors.white,
+                          onPressed: () => _copy(g),
+                          icon: const Icon(Icons.copy),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

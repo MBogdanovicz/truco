@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/ads.dart';
+import '../../data/hand_history.dart';
 import '../../domain/game/truco_game.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import 'dealer_draw.dart';
@@ -16,6 +17,8 @@ class GameTableScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(localGameControllerProvider);
+    // The 🔖 lights up when the current hand is marked.
+    ref.watch(handHistoryProvider);
     final ctrl = ref.read(localGameControllerProvider.notifier);
     final draw = ref.watch(dealerDrawProvider);
     if (draw != null) {
@@ -86,38 +89,19 @@ class GameTableScreen extends ConsumerWidget {
               ? 'O resultado já está no torneio. Toque em Sair para voltar '
                     'à chave.'
               : null,
-          onMark: () => _mark(context, ctrl),
+          onMark: () {
+            final was = ctrl.currentHandMarked;
+            ctrl.toggleMark();
+            showAppToast(
+              context,
+              was
+                  ? 'Mão desmarcada.'
+                  : 'Mão marcada. Veja (e anote) em Mãos salvas.',
+            );
+          },
+          marked: ctrl.currentHandMarked,
         ),
       ),
     );
-  }
-}
-
-Future<void> _mark(BuildContext context, LocalGameController ctrl) async {
-  final hand = ctrl.currentHand;
-  if (hand == null) return;
-  final note = TextEditingController();
-  final ok = await showAppDialog<bool>(
-    context,
-    title: 'Marcar a mão $hand',
-    content: Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: AppTextField(
-        controller: note,
-        label: 'Nota (opcional)',
-        maxLength: 120,
-      ),
-    ),
-    actions: const [
-      AppDialogAction(label: 'Cancelar', value: false),
-      AppDialogAction(label: 'Marcar', value: true, isPrimary: true),
-    ],
-  );
-  final text = note.text;
-  note.dispose();
-  if (ok != true) return;
-  ctrl.markHand(text);
-  if (context.mounted) {
-    showAppToast(context, 'Mão $hand marcada. Veja em Mãos salvas.');
   }
 }

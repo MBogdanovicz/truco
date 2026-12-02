@@ -98,6 +98,7 @@ class GameTableActions {
     this.onShowCode,
     this.onInfo,
     this.onMark,
+    this.marked = false,
     this.showCards,
     this.skipShow,
   });
@@ -125,8 +126,10 @@ class GameTableActions {
   /// "Treinar": reopens the situation (or the answer) popup.
   final VoidCallback? onInfo;
 
-  /// "Marcar mão": keeps this hand for review in "Mãos salvas".
+  /// "Marcar mão": keeps this hand for review in "Mãos salvas" (or lets it
+  /// go, when [marked]).
   final VoidCallback? onMark;
+  final bool marked;
 
   /// "Mostrar cartas" after a hand worth 3+, and passing on it.
   final VoidCallback? showCards;
@@ -263,6 +266,7 @@ class _GameTableState extends State<GameTable> {
                       onShowCode: a.onShowCode,
                       onInfo: a.onInfo,
                       onMark: a.onMark,
+                      marked: a.marked,
                     ),
                     Expanded(child: _table()),
                     if (m.tip != null) _tip(m.tip!),
@@ -818,6 +822,7 @@ class _TopBar extends StatelessWidget {
     this.onShowCode,
     this.onInfo,
     this.onMark,
+    this.marked = false,
   });
 
   final TableView view;
@@ -825,6 +830,7 @@ class _TopBar extends StatelessWidget {
   final VoidCallback? onShowCode;
   final VoidCallback? onInfo;
   final VoidCallback? onMark;
+  final bool marked;
 
   @override
   Widget build(BuildContext context) {

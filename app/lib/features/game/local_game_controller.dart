@@ -300,6 +300,28 @@ class LocalGameController extends Notifier<GameTableModel?> {
     return saved.copyWith(log: [...s.log]).hands;
   }
 
+  /// Whether the current hand is marked (the 🔖 lit at the table).
+  bool get currentHandMarked {
+    final saved = _saved, hand = currentHand;
+    if (saved == null || hand == null) return false;
+    final g = ref
+        .read(handHistoryProvider)
+        .where((g) => g.id == saved.id)
+        .firstOrNull;
+    return g?.marks.any((m) => m.hand == hand) ?? false;
+  }
+
+  /// Marks the current hand, or unmarks it if it was.
+  void toggleMark() {
+    final saved = _saved, hand = currentHand;
+    if (saved == null || hand == null) return;
+    if (currentHandMarked) {
+      ref.read(handHistoryProvider.notifier).unmark(saved.id, hand);
+    } else {
+      markHand('');
+    }
+  }
+
   /// Marks the current hand for review, with an optional note.
   void markHand(String note) {
     _record();

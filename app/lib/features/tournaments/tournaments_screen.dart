@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/ai_tournament_repository.dart';
 import '../../data/auth_repository.dart';
 import '../../data/entitlements.dart';
 import '../../data/tournaments.dart';
@@ -61,14 +62,40 @@ class TournamentsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider).value;
     final list = ref.watch(tournamentsProvider);
+    final ai = ref.watch(aiTournamentProvider);
+    final aiSection = AppSection(
+      header: 'Contra o computador',
+      footer:
+          'Você e um parceiro contra as duplas do computador, neste '
+          'aparelho e sem internet.',
+      children: [
+        AppTile(
+          key: const ValueKey('ai-tournament'),
+          title: ai == null
+              ? 'Torneio contra o computador'
+              : 'Continuar o torneio contra o computador',
+          subtitle: ai == null
+              ? 'Mata-mata ou todos contra todos, com 4 duplas.'
+              : ai.finished
+              ? 'Encerrado. Toque para ver o resultado.'
+              : 'Em andamento.',
+          leading: const AppTileIcon(AppIcon.trophy, color: Colors.amber),
+          onTap: () => context.push('/jogo/torneio-ia'),
+        ),
+      ],
+    );
     if (user == null || user.isGuest) {
-      return const AppScaffold(
+      return AppScaffold(
         title: 'Torneios',
         children: [
-          AppSection(
+          aiSection,
+          const AppSection(
+            header: 'Online',
             children: [
               AppTile(
-                title: 'Entre com seu e-mail para participar de torneios.',
+                title:
+                    'Entre com seu e-mail para participar de torneios '
+                    'online.',
               ),
             ],
           ),
@@ -114,6 +141,7 @@ class TournamentsScreen extends ConsumerWidget {
             ),
           ],
           data: (d) => [
+            aiSection,
             AppSection(
               header: 'Meus torneios em andamento',
               footer: 'Os torneios encerrados ficam no Histórico.',
