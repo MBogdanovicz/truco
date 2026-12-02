@@ -9,6 +9,7 @@ import '../../data/entitlements.dart';
 import '../../data/game_prefs.dart';
 import '../../data/game_room_repository.dart';
 import '../../domain/game/ai.dart';
+import '../../domain/game/personas.dart';
 import '../../domain/game/rules.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../premium/premium_screen.dart';
@@ -149,6 +150,10 @@ class _GameSetupState extends ConsumerState<GameSetupScreen> {
     ),
   );
 
+  /// Who may sit there at [level], e.g. "Um destes: Zeca (truca à toa)…".
+  String _people(AiLevel level, String lead) =>
+      '$lead: ${[for (final p in personasOf(level)) '${p.name} (${p.blurb})'].join(', ')}.';
+
   @override
   Widget build(BuildContext context) {
     ref.watch(preferredRulesProvider);
@@ -187,10 +192,12 @@ class _GameSetupState extends ConsumerState<GameSetupScreen> {
         ),
         AppSection(
           header: 'Parceiro',
+          footer: _people(_partner, 'Um destes'),
           children: [_levels(_partner, (v) => setState(() => _partner = v))],
         ),
         AppSection(
           header: 'Adversários',
+          footer: _people(_opponents, 'Dois destes'),
           children: [
             _levels(_opponents, (v) => setState(() => _opponents = v)),
           ],

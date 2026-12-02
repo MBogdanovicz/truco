@@ -48,6 +48,7 @@ class GameSession {
     List<Map<String, Object?>> log = const [],
     Random? random,
     bool drawDealer = false,
+    this.styles = const [],
   }) : bots = List.unmodifiable(bots),
        _random = random ?? Random(),
        // A game that started with a draw says so in its first log entry.
@@ -184,6 +185,13 @@ class GameSession {
 
   /// Level of the computer player in each seat; null for a person.
   final List<AiLevel?> bots;
+
+  /// Each bot's temper, by seat (none: neutral). Not part of the log: the
+  /// moves are, so a replay doesn't need them.
+  final List<BotStyle> styles;
+
+  BotStyle _styleOf(int seat) =>
+      seat < styles.length ? styles[seat] : BotStyle.neutral;
   final List<Map<String, Object?>> log;
   final Random _random;
   late TrucoGame game;
@@ -428,6 +436,7 @@ class GameSession {
       final action = TrucoBot(
         bots[seat]!,
         random: _random,
+        style: _styleOf(seat),
       ).decide(game.viewFor(seat));
       game.apply(action);
       log.add(actionToJson(action));

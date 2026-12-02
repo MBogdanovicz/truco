@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/game_prefs.dart';
 import '../../domain/game/cards.dart' as deck;
 import '../../domain/game/coach.dart';
+import '../../domain/game/personas.dart';
 import '../../domain/game/table_view.dart';
 import '../../domain/game/truco_game.dart';
 import '../../domain/scorekeeper/team.dart';
@@ -30,9 +31,14 @@ class GameTableModel {
     this.hint,
     this.coachSummary,
     this.spectator = false,
+    this.personas = false,
   });
 
   final TableView view;
+
+  /// The computer players are [Persona]s: touching a name tells how they
+  /// play.
+  final bool personas;
 
   /// Someone watching (a tournament match): the end names the winners.
   final bool spectator;
@@ -71,6 +77,8 @@ class GameTableModel {
     status: status,
     secondsLeft: secondsLeft,
     coachSummary: coachSummary,
+    spectator: spectator,
+    personas: personas,
   );
 }
 
@@ -946,7 +954,8 @@ class _SeatBadge extends StatelessWidget {
         (shown.isNotEmpty &&
             (v.partnerShownForRaise || v.phase == GamePhase.decision));
     final hidden = max(0, v.handCounts[seat] - shown.length);
-    final name = Container(
+    final persona = model.personas ? personaNamed(model.names[seat]) : null;
+    final badge = Container(
       padding: const EdgeInsets.fromLTRB(10, 3, 4, 3),
       decoration: BoxDecoration(
         color: active ? AppColors.gold : Colors.black38,
@@ -990,6 +999,14 @@ class _SeatBadge extends StatelessWidget {
         ],
       ),
     );
+    final name = persona == null
+        ? badge
+        : GestureDetector(
+            key: ValueKey('persona-$seat'),
+            onTap: () =>
+                showAppToast(context, '${persona.name}: ${persona.blurb}.'),
+            child: badge,
+          );
     final bubble = said == null
         ? null
         : Container(

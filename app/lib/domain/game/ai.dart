@@ -13,6 +13,35 @@ enum AiLevel {
   final String label;
 }
 
+/// A computer player's temper, on top of its level. Neutral is 0 / 1.
+class BotStyle {
+  const BotStyle({
+    this.raise = 0,
+    this.facao = 1,
+    this.run = 0,
+    this.slowplay = 1,
+    this.reraise = 0,
+  });
+
+  /// Added to the chance of winning needed to call truco (negative: calls
+  /// more; for the easy level, taken off the chance of calling at random).
+  final double raise;
+
+  /// Times the usual chance of passing facão.
+  final double facao;
+
+  /// Added to how sure it must be to accept (positive: runs more).
+  final double run;
+
+  /// Times the usual chance of keeping quiet with a hand all but won.
+  final double slowplay;
+
+  /// Added to the chance needed to raise over a call (seis on a truco).
+  final double reraise;
+
+  static const neutral = BotStyle();
+}
+
 /// Computer player. It only sees a [PlayerView], like a human would.
 ///
 /// * easy: mostly random cards, random bets;
@@ -20,10 +49,14 @@ enum AiLevel {
 /// * hard: simulates many possible deals of the unknown cards to pick the
 ///   card and the bet with the best odds, and bluffs now and then.
 class TrucoBot {
-  TrucoBot(this.level, {Random? random}) : _random = random ?? Random();
+  TrucoBot(this.level, {Random? random, this.style = BotStyle.neutral})
+    : _random = random ?? Random();
 
   final AiLevel level;
   final Random _random;
+
+  /// The player's temper: how often they call, bluff, run (see [Persona]).
+  final BotStyle style;
 
   GameAction decide(PlayerView v) {
     final legal = v.legalActions;
@@ -73,7 +106,9 @@ class TrucoBot {
     if (level == AiLevel.easy) {
       final r = _random.nextDouble();
       if (canReraise && r < 0.05) return Raise(v.seat);
-      return r < 0.65 ? Accept(v.seat) : Fold(v.seat);
+      return r < (0.65 - style.run).clamp(0.1, 0.95)
+          ? Accept(v.seat)
+          : Fold(v.seat);
     }
     final pending = v.pending!;
     final current = v.rules.stakes[v.stakeLevel];
@@ -85,13 +120,16 @@ class TrucoBot {
     final reraise = pending.toLevel >= 2;
     final p =
         winProbability(v, samples: _samples) -
-        (level == AiLevel.hard ? (reraise ? 0.12 : 0) : 0.08);
+        (level == AiLevel.hard ? (reraise ? 0.12 : 0) : 0.08) -
+        style.run;
     final opp = v.scoreOf(v.team.other);
     if (opp + current >= v.rules.targetScore) {
       // Running ends the game: fight.
       return canReraise && p > 0.7 ? Raise(v.seat) : Accept(v.seat);
     }
-    if (canReraise && p > 0.78 + _noise(0.05)) return Raise(v.seat);
+    if (canReraise && p > 0.78 + style.reraise + _noise(0.05)) {
+      return Raise(v.seat);
+    }
     // Accepting is worth p*asked - (1-p)*asked; running costs `current`.
     final accept = (2 * p - 1) * asked;
     final bluffCall = level == AiLevel.hard && _random.nextDouble() < 0.06;
@@ -119,11 +157,12 @@ class TrucoBot {
         leading && last != null && !last.tied && last.topSeat == v.seat;
     switch (level) {
       case AiLevel.easy:
-        return _random.nextDouble() < 0.08;
+        return _random.nextDouble() < (0.08 - style.raise).clamp(0.01, 0.5);
       case AiLevel.medium:
         if (justKilled) return _random.nextDouble() < 0.01;
         final p = winProbability(v, samples: _samples);
-        return p > 0.72 + _noise(0.06) || _random.nextDouble() < 0.03;
+        return p > 0.72 + style.raise + _noise(0.06) ||
+            _random.nextDouble() < 0.03 * style.facao;
       case AiLevel.hard:
         if (justKilled) return _random.nextDouble() < 0.01;
         // Cards that kill this round: the truco goes before playing one,
@@ -147,7 +186,9 @@ class TrucoBot {
         // call truco (then raise them); ask before the last kill.
         if (p > 0.9 && v.hand.length > 1) {
           final lastKill = killers.isNotEmpty && v.hand.length == 2;
-          if (!lastKill && _random.nextDouble() < 0.8) return false;
+          if (!lastKill && _random.nextDouble() < 0.8 * style.slowplay) {
+            return false;
+          }
         }
         // Opening the hand with truco is rarely right: the first round is
         // still a guess. Only at the extremes, and not always: a very
@@ -156,12 +197,14 @@ class TrucoBot {
         if (v.rounds.isEmpty && leading) {
           if (p > 0.85 + _noise(0.03)) return _random.nextDouble() < 0.35;
           final weak = v.hand.every((c) => v.strength(c) <= 3); // 7 or less
-          if (weak) return _random.nextDouble() < 0.3;
+          if (weak) return _random.nextDouble() < 0.3 * style.facao;
           return false;
         }
-        if (p > 0.62 + _noise(0.03)) return true;
+        if (p > 0.62 + style.raise + _noise(0.03)) return true;
         // Rare "facão", late in the hand when fewer cards are hidden.
-        return v.rounds.isNotEmpty && p < 0.3 && _random.nextDouble() < 0.04;
+        return v.rounds.isNotEmpty &&
+            p < 0.3 &&
+            _random.nextDouble() < 0.04 * style.facao;
     }
   }
 

@@ -138,5 +138,7 @@ const releaseNotes = <ReleaseNote>[
         'hora de tornar.',
     'Novo: Mãos salvas. As partidas contra o computador ficam guardadas, '
         'dá para marcar uma mão na mesa (🔖) e rever jogada a jogada.',
+    'Novos adversários: três jogadores em cada nível, cada um com seu '
+        'jeito de jogar. Toque no nome na mesa para ver o estilo.',
   ]),
 ];

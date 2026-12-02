@@ -147,6 +147,7 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
                 view: view,
                 names: g.names,
                 wins: const {Team.a: 0, Team.b: 0},
+                personas: true,
               ),
               actions: GameTableActions(
                 playCard: (_, {covered = false}) {},

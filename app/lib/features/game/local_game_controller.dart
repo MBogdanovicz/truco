@@ -9,6 +9,7 @@ import '../../domain/game/ai.dart';
 import '../../domain/game/cards.dart';
 import '../../domain/game/coach.dart';
 import '../../domain/game/game_session.dart';
+import '../../domain/game/personas.dart';
 import '../../domain/game/rules.dart';
 import '../../domain/game/table_view.dart';
 import '../../domain/game/training.dart';
@@ -72,7 +73,11 @@ class LocalGameController extends Notifier<GameTableModel?> {
   /// The decision a hint was worked out for, so it is computed once.
   String? _hintKey;
 
-  static const botNames = ['', 'Zeca', 'Bia', 'Tonho'];
+  /// The computer players at the table, by seat (null for the person).
+  List<Persona?> _people = const [null, null, null, null];
+
+  /// How [seat] plays, e.g. "passa facão demais".
+  String? styleOf(int seat) => _people[seat]?.blurb;
 
   /// The running game (tests read the engine through it).
   GameSession? get session => _session;
@@ -101,7 +106,20 @@ class LocalGameController extends Notifier<GameTableModel?> {
   void start(LocalGameSetup setup) {
     _setup = setup;
     _wins = const {Team.a: 0, Team.b: 0};
-    _names = [setup.myName, botNames[1], botNames[2], botNames[3]];
+    // Who sits at the table: drawn from the players of each level, and the
+    // same ones for the rematches.
+    final people = drawPersonas(
+      setup.partnerLevel,
+      setup.opponentLevel,
+      _random,
+    );
+    _people = [null, people.right, people.partner, people.left];
+    _names = [
+      setup.myName,
+      people.right.name,
+      people.partner.name,
+      people.left.name,
+    ];
     if (setup.drawDealer) {
       _startDraw();
     } else {
@@ -226,6 +244,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
         setup.opponentLevel,
       ],
       random: _random,
+      styles: [for (final p in _people) p?.style ?? BotStyle.neutral],
     );
     _revealTimer?.cancel();
     _player.reset();
@@ -403,6 +422,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
       view: view,
       names: _names,
       wins: _wins,
+      personas: true,
       busy: busy,
       tip: _tip,
       hint: _hint,
