@@ -138,6 +138,17 @@ class TrucoBot {
         : Fold(v.seat);
   }
 
+  /// What this player would answer to the raise if it were theirs to
+  /// answer: the advice of the partner of whoever must answer.
+  GameAction suggestAnswer(PlayerView v) {
+    final p = v.pending!;
+    return _answerRaise(v, [
+      Accept(v.seat),
+      Fold(v.seat),
+      if (p.toLevel + 1 < v.rules.stakes.length) Raise(v.seat),
+    ]);
+  }
+
   GameAction _onTurn(PlayerView v, List<GameAction> legal) {
     final canRaise = legal.any((a) => a is Raise);
     if (canRaise && _wantsToRaise(v)) return Raise(v.seat);

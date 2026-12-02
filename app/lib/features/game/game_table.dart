@@ -101,6 +101,7 @@ class GameTableActions {
     this.marked = false,
     this.showCards,
     this.skipShow,
+    this.suggest,
   });
 
   final void Function(deck.Card card, {bool covered}) playCard;
@@ -134,6 +135,10 @@ class GameTableActions {
   /// "Mostrar cartas" after a hand worth 3+, and passing on it.
   final VoidCallback? showCards;
   final VoidCallback? skipShow;
+
+  /// Advice to the partner who must answer a raise ("accept", "fold" or
+  /// "raise"); the partner decides.
+  final void Function(String answer)? suggest;
 }
 
 /// The card table: the viewer at the bottom, partner on top, opponents at
@@ -622,9 +627,24 @@ class _GameTableState extends State<GameTable> {
           final answerer = teamOfSeat(v.turn) != p.team
               ? v.turn
               : nextSeat(v.turn);
-          prompt = answerer != v.me && teamOfSeat(answerer) == v.team
-              ? '${m.names[answerer]} decide…'
+          final ours = answerer != v.me && teamOfSeat(answerer) == v.team;
+          prompt = ours
+              ? '${m.names[answerer]} decide. Sua sugestão:'
               : 'Esperando a resposta…';
+          if (ours && v.canSuggest && a.suggest != null) {
+            buttons.addAll([
+              _ActionButton('Joga', AppColors.gold, () => a.suggest!('accept')),
+              _ActionButton('Corre', Colors.white24, () => a.suggest!('fold')),
+              if (p.toLevel + 1 < v.rules.stakes.length)
+                _ActionButton(
+                  '${v.rules.raiseName(p.toLevel)}!',
+                  AppColors.red,
+                  () => a.suggest!('raise'),
+                ),
+            ]);
+          } else if (ours) {
+            prompt = '${m.names[answerer]} decide…';
+          }
         }
       case GamePhase.playing:
         if (mine) {

@@ -80,6 +80,7 @@ class GameTableScreen extends ConsumerWidget {
           onDismissTip: ctrl.dismissTip,
           showCards: ctrl.showCards,
           skipShow: ctrl.skipShow,
+          suggest: ctrl.suggest,
           onRematch: tournament
               ? null
               : () async {

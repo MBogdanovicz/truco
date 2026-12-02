@@ -129,7 +129,8 @@ const releaseNotes = <ReleaseNote>[
   ]),
   ReleaseNote(12, [
     'Truco como no regulamento: quem responde é o jogador da vez (o próximo '
-        'a jogar), e o parceiro não decide por ele.',
+        'a jogar). O parceiro pode dar a opinião (Joga, Corre ou Seis), mas '
+        'não decide por ele. O computador parceiro também opina.',
     'O professor e o computador difícil calculam melhor quando veem as '
         'cartas do parceiro.',
     'Fim de jogo: uma pausa antes da revanche, para ver a última carta.',

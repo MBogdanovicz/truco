@@ -357,6 +357,17 @@ class LocalGameController extends Notifier<GameTableModel?> {
   /// Doesn't show the cards: the next hand comes at once.
   void skipShow() => _reveal((s) => s.pass(humanSeat));
 
+  /// Advice to the partner who must answer the raise.
+  void suggest(String answer) {
+    final s = _session;
+    if (s == null || !(state?.view.canSuggest ?? false)) return;
+    try {
+      _play(s.suggest(humanSeat, answer));
+    } on GameRuleError {
+      return;
+    }
+  }
+
   void _reveal(Frames Function(GameSession s) action) {
     final s = _session;
     if (s == null || !(state?.view.canShow ?? false)) return;

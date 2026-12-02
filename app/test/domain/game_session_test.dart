@@ -204,4 +204,55 @@ void main() {
       expect(s.game.handNumber, 2);
     });
   });
+
+  group("the partner's advice on a raise", () {
+    test('a person suggests; the player on turn decides; replays agree', () {
+      final s = people();
+      final caller = s.waitingFor!;
+      s.act(caller, Raise(caller));
+      final answerer = s.game.responder!;
+      final partner = partnerOf(answerer);
+      expect(s.viewFor(partner).canSuggest, isTrue);
+      expect(s.viewFor(answerer).canSuggest, isFalse);
+      expect(s.viewFor(caller).canSuggest, isFalse);
+      // Advice only: the partner can't answer.
+      expect(
+        () => s.act(partner, Accept(partner)),
+        throwsA(isA<GameRuleError>()),
+      );
+      final frames = s.suggest(partner, 'fold');
+      expect(frames[answerer]!.last.speech[partner], 'Corre!');
+      expect(s.viewFor(partner).canSuggest, isFalse);
+      expect(() => s.suggest(partner, 'accept'), throwsA(isA<GameRuleError>()));
+      final again = people(log: s.log);
+      expect(again.viewFor(answerer).speech[partner], 'Corre!');
+      s.act(answerer, Accept(answerer));
+      expect(s.viewFor(partner).canSuggest, isFalse);
+    });
+
+    test('a computer partner says what it would do', () {
+      // People at 0 and 3: when 3 calls truco, 0 answers and the computer
+      // at 2 gives its advice.
+      final s = GameSession(
+        rules: TrucoRules.paulista,
+        seed: 5,
+        firstDealer: 3,
+        bots: const [null, AiLevel.hard, AiLevel.hard, null],
+      );
+      s.advance();
+      var guard = 0;
+      while (guard++ < 200 && s.game.phase != GamePhase.raisePending) {
+        final w = s.waitingFor!;
+        if (w == 3 && s.game.canRaise(3)) {
+          s.act(3, const Raise(3));
+          break;
+        }
+        s.act(w, s.game.legalActions(w).whereType<PlayCard>().first);
+      }
+      expect(s.game.phase, GamePhase.raisePending);
+      expect(s.game.responder, 0);
+      expect(['Joga!', 'Corre!', 'Seis!'], contains(s.viewFor(0).speech[2]));
+      expect(s.log.where((e) => e['t'] == 'suggest'), hasLength(1));
+    });
+  });
 }

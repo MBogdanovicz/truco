@@ -216,8 +216,93 @@ class GameSession {
     delayMs: delayMs,
     revealing: revealing,
     canShow: canShowFor(seat),
+    canSuggest: canSuggestFor(seat),
+    suggestions: _suggestionsNow,
     draw: _drawing ? _drawView(seat) : null,
   );
+
+  // ------------------------------------------------------- suggestions --
+
+  /// What the partners of whoever answers said they'd do ("Joga!",
+  /// "Corre!"), by raise ("hand-level") and seat. Only advice: the player on
+  /// turn decides.
+  final Map<String, Map<int, String>> _suggestions = {};
+
+  String? get _raiseKey {
+    final p = game.pending;
+    if (game.phase != GamePhase.raisePending || p == null) return null;
+    return '${game.handNumber}-${p.toLevel}';
+  }
+
+  Map<int, String> get _suggestionsNow => _suggestions[_raiseKey] ?? const {};
+
+  bool canSuggestFor(int seat) {
+    final key = _raiseKey;
+    final p = game.pending;
+    return key != null &&
+        p != null &&
+        isHuman(seat) &&
+        teamOfSeat(seat) != p.team &&
+        seat != game.responder &&
+        !(_suggestions[key]?.containsKey(seat) ?? false);
+  }
+
+  String _suggestionText(String answer) {
+    final p = game.pending!;
+    return switch (answer) {
+      'accept' => 'Joga!',
+      'fold' => 'Corre!',
+      _ => '${rules.raiseName(p.toLevel)}!',
+    };
+  }
+
+  void _suggest(int seat, String answer) {
+    (_suggestions[_raiseKey!] ??= {})[seat] = _suggestionText(answer);
+  }
+
+  /// [seat] suggests an answer to the partner who must answer the raise.
+  Frames suggest(int seat, String answer) {
+    if (!canSuggestFor(seat)) throw GameRuleError('nothing to suggest');
+    if (!const ['accept', 'fold', 'raise'].contains(answer)) {
+      throw GameRuleError('bad suggestion');
+    }
+    if (answer == 'raise' && game.pending!.toLevel + 1 >= rules.stakes.length) {
+      throw GameRuleError('no higher raise');
+    }
+    _suggest(seat, answer);
+    log.add({'t': 'suggest', 's': seat, 'a': answer});
+    final frames = <int, List<TableView>>{};
+    _snapshot(frames, 0);
+    return frames;
+  }
+
+  /// A computer partner of the person who must answer says what it would
+  /// do, as soon as the raise comes.
+  void _botSuggests(Frames frames) {
+    final key = _raiseKey;
+    final p = game.pending;
+    if (key == null || p == null) return;
+    final responder = game.responder;
+    if (responder == null || !isHuman(responder)) return;
+    final partner = partnerOf(responder);
+    if (isHuman(partner) ||
+        (_suggestions[key]?.containsKey(partner) ?? false)) {
+      return;
+    }
+    final answer = TrucoBot(
+      bots[partner]!,
+      random: _random,
+      style: _styleOf(partner),
+    ).suggestAnswer(game.viewFor(partner));
+    final a = switch (answer) {
+      Accept() => 'accept',
+      Raise() => 'raise',
+      _ => 'fold',
+    };
+    _suggest(partner, a);
+    log.add({'t': 'suggest', 's': partner, 'a': a});
+    _snapshot(frames, FrameDelays.move);
+  }
 
   /// After a hand worth 3+, the game waits a moment (see
   /// [FrameDelays.revealWindow]) for people to show their cards, until each
@@ -372,6 +457,7 @@ class GameSession {
     'pick' => pick(seat, j['i']! as int),
     'show' => show(seat),
     'ready' => pass(seat),
+    'suggest' => suggest(seat, j['a']! as String),
     _ => act(seat, actionFromJson({...j, 's': seat})),
   };
 
@@ -429,7 +515,10 @@ class GameSession {
         continue;
       }
       final seat = _botToMove();
-      if (seat == null) return;
+      if (seat == null) {
+        _botSuggests(frames);
+        return;
+      }
       final wait = talk.roundJustEnded
           ? FrameDelays.afterRound
           : FrameDelays.move;
@@ -526,6 +615,8 @@ class GameSession {
       _revealClosed = true;
     } else if (t == 'bots-reveal') {
       _botsRevealed = true;
+    } else if (t == 'suggest') {
+      _suggest(entry['s']! as int, entry['a']! as String);
     } else if (entry['t'] == 'forfeit') {
       if (_drawing) _beginGame(firstDealer);
       game.forfeit(teamOfSeat(entry['s']! as int));

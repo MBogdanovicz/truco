@@ -81,6 +81,7 @@ class TableView {
     this.shown = const {},
     this.revealing = false,
     this.canShow = false,
+    this.canSuggest = false,
     this.speech = const {},
     this.toast,
     this.showLastRound = false,
@@ -132,6 +133,10 @@ class TableView {
 
   /// The viewer may show their cards now.
   final bool canShow;
+
+  /// The partner of whoever answers a raise may suggest an answer (the
+  /// decision stays with the player on turn).
+  final bool canSuggest;
   final Map<int, String> speech;
   final String? toast;
   final bool showLastRound;
@@ -160,6 +165,7 @@ class TableView {
     bool? mustAnswer,
     bool? myTurn,
     bool? canShow,
+    bool? canSuggest,
     bool? canRaise,
     bool? canCover,
     bool? showLastRound,
@@ -193,6 +199,7 @@ class TableView {
     shown: shown,
     revealing: revealing,
     canShow: canShow ?? this.canShow,
+    canSuggest: canSuggest ?? this.canSuggest,
     speech: speech,
     toast: toast,
     showLastRound: showLastRound ?? this.showLastRound,
@@ -210,6 +217,8 @@ class TableView {
     int delayMs = 0,
     bool revealing = false,
     bool canShow = false,
+    bool canSuggest = false,
+    Map<int, String> suggestions = const {},
     DrawView? draw,
   }) {
     final v = g.viewFor(seat);
@@ -267,7 +276,8 @@ class TableView {
       shown: g.shown,
       revealing: revealing,
       canShow: canShow,
-      speech: Map.unmodifiable(talk.speech),
+      canSuggest: canSuggest,
+      speech: Map.unmodifiable({...talk.speech, ...suggestions}),
       toast: talk.toastFor(team),
       showLastRound: talk.showLastRound,
       delayMs: delayMs,
@@ -314,6 +324,7 @@ class TableView {
       },
     if (revealing) 'reveal': true,
     if (canShow) 'canShow': true,
+    if (canSuggest) 'canSuggest': true,
     if (speech.isNotEmpty)
       'speech': {for (final e in speech.entries) '${e.key}': e.value},
     if (toast != null) 'toast': toast,
@@ -377,6 +388,7 @@ class TableView {
       },
       revealing: j['reveal'] == true,
       canShow: j['canShow'] == true,
+      canSuggest: j['canSuggest'] == true,
       speech: {
         for (final e in ((j['speech'] as Map?) ?? const {}).entries)
           int.parse(e.key as String): e.value as String,
