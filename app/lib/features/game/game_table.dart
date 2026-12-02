@@ -869,11 +869,11 @@ class _TopBar extends StatelessWidget {
             IconButton(
               key: const ValueKey('mark-hand'),
               onPressed: onMark,
-              icon: const Icon(
-                Icons.bookmark_add_outlined,
-                color: Colors.white,
+              icon: Icon(
+                marked ? Icons.bookmark : Icons.bookmark_add_outlined,
+                color: marked ? AppColors.gold : Colors.white,
               ),
-              tooltip: 'Marcar mão',
+              tooltip: marked ? 'Desmarcar a mão' : 'Marcar a mão',
             ),
           if (onInfo != null)
             IconButton(

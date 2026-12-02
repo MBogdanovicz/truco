@@ -89,19 +89,46 @@ class GameTableScreen extends ConsumerWidget {
               ? 'O resultado já está no torneio. Toque em Sair para voltar '
                     'à chave.'
               : null,
-          onMark: () {
-            final was = ctrl.currentHandMarked;
-            ctrl.toggleMark();
-            showAppToast(
-              context,
-              was
-                  ? 'Mão desmarcada.'
-                  : 'Mão marcada. Veja (e anote) em Mãos salvas.',
-            );
-          },
+          onMark: () => _toggleMark(context, ctrl),
           marked: ctrl.currentHandMarked,
         ),
       ),
     );
+  }
+}
+
+/// The 🔖 at the table: marks the hand (with an optional note) or, if it
+/// was marked, unmarks it.
+Future<void> _toggleMark(BuildContext context, LocalGameController ctrl) async {
+  final hand = ctrl.currentHand;
+  if (hand == null) return;
+  if (ctrl.currentHandMarked) {
+    ctrl.toggleMark();
+    showAppToast(context, 'Mão $hand desmarcada.');
+    return;
+  }
+  final note = TextEditingController();
+  final ok = await showAppDialog<bool>(
+    context,
+    title: 'Marcar a mão $hand',
+    content: Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: AppTextField(
+        controller: note,
+        label: 'Nota (opcional)',
+        maxLength: 120,
+      ),
+    ),
+    actions: const [
+      AppDialogAction(label: 'Cancelar', value: false),
+      AppDialogAction(label: 'Marcar', value: true, isPrimary: true),
+    ],
+  );
+  // Not disposed here: the dialog still uses it while it closes.
+  final text = note.text;
+  if (ok != true) return;
+  ctrl.markHand(text);
+  if (context.mounted) {
+    showAppToast(context, 'Mão $hand marcada. Veja em Mãos salvas.');
   }
 }

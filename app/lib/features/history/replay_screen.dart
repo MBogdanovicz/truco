@@ -156,8 +156,8 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
         AppDialogAction(label: 'Salvar', value: true, isPrimary: true),
       ],
     );
+    // Not disposed here: the dialog still uses it while it closes.
     final text = note.text.trim();
-    note.dispose();
     return ok == true ? text : null;
   }
 

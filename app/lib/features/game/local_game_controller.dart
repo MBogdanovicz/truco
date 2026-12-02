@@ -284,11 +284,12 @@ class LocalGameController extends Notifier<GameTableModel?> {
   /// This game in the hand history ("Mãos salvas").
   SavedGame? _saved;
 
-  void _record() {
+  void _record({bool force = false}) {
     final s = _session, saved = _saved;
     if (s == null || saved == null) return;
-    // Only once something happened: a game left at once isn't kept.
-    if (s.log.isEmpty) return;
+    // Only once something happened (or a hand is marked): a game left at
+    // once isn't kept.
+    if (s.log.isEmpty && !force) return;
     _saved = saved.copyWith(log: [...s.log]);
     ref.read(handHistoryProvider.notifier).save(_saved!);
   }
@@ -324,7 +325,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
 
   /// Marks the current hand for review, with an optional note.
   void markHand(String note) {
-    _record();
+    _record(force: true);
     final saved = _saved, hand = currentHand;
     if (saved == null || hand == null) return;
     ref
