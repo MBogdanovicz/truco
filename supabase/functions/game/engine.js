@@ -3582,7 +3582,7 @@ o=r.d.j(0,o)
 o.toString
 if(o+m>=p.r)return h&&k>0.7?new A.N(q):new A.K(q)
 if(h&&k>0.78+i.a2(0.05))return new A.N(q)
-j=g&&i.b.F()<0.06
+j=g&&k>0.2&&i.b.F()<0.06
 return(2*k-1)*l>-m+i.a2(0.3)||j?new A.K(q):new A.S(q)},
 bJ(a,b){t.U.a(b)
 if(B.a.R(b,new A.dB())&&this.bU(a))return new A.N(a.b)

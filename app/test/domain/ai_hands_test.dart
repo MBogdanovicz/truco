@@ -45,4 +45,19 @@ void main() {
       expect((a as PlayCard).card.id, '2c', reason: 'seed $seed');
     }
   });
+
+  test('a hopeless hand runs from the truco, always (Seu Lúcio)', () {
+    final g = _hand('lucio_runs_hopeless');
+    final start = g.handStarts[4];
+    final k = g.log.indexWhere((e) => e['t'] == 'accept' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    for (var seed = 0; seed < 200; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Seu Lúcio')!.style,
+      ).decide(v);
+      expect(a, isA<Fold>(), reason: 'seed $seed');
+    }
+  });
 }

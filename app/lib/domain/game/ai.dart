@@ -137,7 +137,13 @@ class TrucoBot {
     }
     // Accepting is worth p*asked - (1-p)*asked; running costs `current`.
     final accept = (2 * p - 1) * asked;
-    final bluffCall = level == AiLevel.hard && _random.nextDouble() < 0.06;
+    // Now and then the hard bot calls a truco it would run from, so a facão
+    // doesn't always work against it; never with a hand that is hopeless,
+    // and seldom for a careful player.
+    final bluffCall =
+        level == AiLevel.hard &&
+        p > 0.2 &&
+        _random.nextDouble() < 0.06 * style.facao;
     return accept > -current + _noise(0.3) || bluffCall
         ? Accept(v.seat)
         : Fold(v.seat);
