@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:truco/domain/game/ai.dart';
+import 'package:truco/domain/game/personas.dart';
 import 'package:truco/domain/game/rules.dart';
 import 'package:truco/features/game/game_table_screen.dart';
 import 'package:truco/features/game/local_game_controller.dart';
@@ -67,5 +68,34 @@ void main() {
     expect(find.byIcon(Icons.bookmark), findsOneWidget);
     c.read(localGameControllerProvider.notifier).quit();
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('a tournament match seats the chosen players', () async {
+    SharedPreferences.setMockInitialValues({});
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    final ctrl = c.read(localGameControllerProvider.notifier);
+    ctrl.start(
+      LocalGameSetup(
+        rules: TrucoRules.paulista,
+        partnerLevel: AiLevel.hard,
+        opponentLevel: AiLevel.easy,
+        myName: 'Eu',
+        people: (
+          partner: personaNamed('Valdo')!,
+          right: personaNamed('Zeca')!,
+          left: personaNamed('Tião')!,
+        ),
+        aiTournamentMatch: 0,
+      ),
+    );
+    expect(c.read(localGameControllerProvider)!.names, [
+      'Eu',
+      'Zeca',
+      'Valdo',
+      'Tião',
+    ]);
+    ctrl.quit();
+    await Future<void>.delayed(const Duration(seconds: 2));
   });
 }

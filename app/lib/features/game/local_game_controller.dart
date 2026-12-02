@@ -120,13 +120,11 @@ class LocalGameController extends Notifier<GameTableModel?> {
   void start(LocalGameSetup setup) {
     _setup = setup;
     _wins = const {Team.a: 0, Team.b: 0};
-    // Who sits at the table: drawn from the players of each level, and the
-    // same ones for the rematches.
-    final people = drawPersonas(
-      setup.partnerLevel,
-      setup.opponentLevel,
-      _random,
-    );
+    // Who sits at the table: chosen (a tournament match) or drawn from the
+    // players of each level, and the same ones for the rematches.
+    final people =
+        setup.people ??
+        drawPersonas(setup.partnerLevel, setup.opponentLevel, _random);
     _people = [null, people.right, people.partner, people.left];
     _names = [
       setup.myName,
