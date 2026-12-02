@@ -9,6 +9,7 @@ import '../../ui/adaptive/adaptive_widgets.dart';
 import 'dealer_draw.dart';
 import 'game_table.dart';
 import 'local_game_controller.dart';
+import 'mark_hand.dart';
 
 /// The card table for a game against the computer.
 class GameTableScreen extends ConsumerWidget {
@@ -97,38 +98,14 @@ class GameTableScreen extends ConsumerWidget {
   }
 }
 
-/// The 🔖 at the table: marks the hand (with an optional note) or, if it
-/// was marked, unmarks it.
 Future<void> _toggleMark(BuildContext context, LocalGameController ctrl) async {
   final hand = ctrl.currentHand;
   if (hand == null) return;
-  if (ctrl.currentHandMarked) {
-    ctrl.toggleMark();
-    showAppToast(context, 'Mão $hand desmarcada.');
-    return;
-  }
-  final note = TextEditingController();
-  final ok = await showAppDialog<bool>(
+  await toggleMarkWithNote(
     context,
-    title: 'Marcar a mão $hand',
-    content: Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: AppTextField(
-        controller: note,
-        label: 'Nota (opcional)',
-        maxLength: 120,
-      ),
-    ),
-    actions: const [
-      AppDialogAction(label: 'Cancelar', value: false),
-      AppDialogAction(label: 'Marcar', value: true, isPrimary: true),
-    ],
+    hand: hand,
+    marked: ctrl.currentHandMarked,
+    unmark: ctrl.toggleMark,
+    mark: ctrl.markHand,
   );
-  // Not disposed here: the dialog still uses it while it closes.
-  final text = note.text;
-  if (ok != true) return;
-  ctrl.markHand(text);
-  if (context.mounted) {
-    showAppToast(context, 'Mão $hand marcada. Veja em Mãos salvas.');
-  }
 }

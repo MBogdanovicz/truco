@@ -20,6 +20,9 @@ import 'package:truco/ui/adaptive/platform_style.dart';
 
 /// The server in memory: the same GameSession, frames sent as JSON.
 class FakeRooms implements GameRoomBackend {
+  @override
+  Future<Map<String, dynamic>?> history(String roomId) async => null;
+
   FakeRooms(this.userId);
 
   @override

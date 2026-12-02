@@ -15,6 +15,8 @@ import '../../ui/adaptive/adaptive_widgets.dart';
 import '../../ui/theme/app_theme.dart';
 import 'dealer_draw.dart';
 import 'game_table.dart';
+import '../../data/hand_history.dart';
+import 'mark_hand.dart';
 import 'online_game_controller.dart';
 import 'rules_screen.dart';
 import '../groups/summon_widgets.dart';
@@ -147,6 +149,8 @@ class _OnlineGameState extends ConsumerState<OnlineGameScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(onlineGameControllerProvider);
+    // The 🔖 lights up when the hand in play is marked.
+    ref.watch(handHistoryProvider);
     if (s == null) {
       return AppScaffold(
         title: 'Jogo online',
@@ -207,6 +211,16 @@ class _OnlineGameState extends ConsumerState<OnlineGameScreen> {
           fold: () => _run(_ctrl.fold),
           showCards: () => _run(_ctrl.showCards),
           skipShow: () => _run(_ctrl.skipShow),
+          onMark: _ctrl.currentHand == null
+              ? null
+              : () => toggleMarkWithNote(
+                  context,
+                  hand: _ctrl.currentHand!,
+                  marked: _ctrl.currentHandMarked,
+                  unmark: _ctrl.toggleMark,
+                  mark: (note) => _ctrl.toggleMark(note),
+                ),
+          marked: _ctrl.currentHandMarked,
           onLeave: model.view.phase == GamePhase.gameOver
               ? _leave
               : _confirmLeave,

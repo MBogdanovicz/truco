@@ -10,7 +10,7 @@ import '../../domain/scorekeeper/team.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../game/game_table.dart';
 
-/// The table, move by move, of one hand of a saved game, as seat 0 saw it
+/// The table, move by move, of one hand of a saved game, as the person saw it
 /// plus the partner's cards. The opponents' cards show only when played
 /// (or shown at the end of the hand).
 List<TableView> replayViews(SavedGame game, int hand) {
@@ -21,9 +21,9 @@ List<TableView> replayViews(SavedGame game, int hand) {
   final views = <TableView>[];
   for (var k = from; k <= to; k++) {
     final s = game.session(k);
-    final v = s.viewFor(0);
+    final v = s.viewFor(game.me);
     final view = v.copyWith(
-      partnerHand: s.game.handOf(2),
+      partnerHand: s.game.handOf((game.me + 2) % 4),
       mustAnswer: false,
       myTurn: false,
       canShow: false,

@@ -36,6 +36,7 @@ class SavedGame {
     required this.bots,
     required this.log,
     this.marks = const [],
+    this.me = 0,
   });
 
   final String id;
@@ -47,6 +48,9 @@ class SavedGame {
   final List<AiLevel?> bots;
   final List<Map<String, Object?>> log;
   final List<HandMark> marks;
+
+  /// The seat the person sat in (0 in games against the computer).
+  final int me;
 
   GameSession session([int? entries]) => GameSession(
     rules: rules,
@@ -65,10 +69,11 @@ class SavedGame {
 
   int get hands => handStarts.length;
 
-  /// Final score as (us, them) for seat 0.
+  /// Score as (us, them) for the person.
   (int, int) get score {
     final g = session().game;
-    return (g.scores[Team.a]!, g.scores[Team.b]!);
+    final us = me.isEven ? Team.a : Team.b;
+    return (g.scores[us]!, g.scores[us.other]!);
   }
 
   SavedGame copyWith({
@@ -84,6 +89,7 @@ class SavedGame {
     bots: bots,
     log: log ?? this.log,
     marks: marks ?? this.marks,
+    me: me,
   );
 
   Map<String, Object?> toJson() => {
@@ -97,6 +103,7 @@ class SavedGame {
     'bots': [for (final b in bots) b?.name],
     'log': log,
     if (marks.isNotEmpty) 'marks': [for (final m in marks) m.toJson()],
+    if (me != 0) 'me': me,
   };
 
   static SavedGame fromJson(Map<String, Object?> j) => SavedGame(
@@ -117,6 +124,7 @@ class SavedGame {
       for (final m in (j['marks'] as List?) ?? const [])
         HandMark.fromJson((m as Map).cast<String, Object?>()),
     ],
+    me: (j['me'] as num?)?.toInt() ?? 0,
   );
 
   /// Text to paste (one hand marked, or the whole game): the same JSON.

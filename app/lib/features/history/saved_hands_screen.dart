@@ -34,10 +34,11 @@ class SavedHandsScreen extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
           child: Text(
-            'As últimas ${HandHistoryNotifier.keep} partidas contra o '
-            'computador ficam aqui, e as mãos que você marcar (🔖 na mesa) '
-            'não somem. Só aparecem as suas cartas e as do parceiro; as dos '
-            'adversários, quando jogadas ou mostradas.',
+            'As suas últimas ${HandHistoryNotifier.keep} partidas (contra o '
+            'computador, online e de torneio) ficam aqui, e as mãos que você '
+            'marcar (🔖 na mesa) não somem. As partidas online aparecem até a '
+            'última mão encerrada. Só aparecem as suas cartas e as do '
+            'parceiro; as dos adversários, quando jogadas ou mostradas.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ),
@@ -68,14 +69,14 @@ class SavedHandsScreen extends ConsumerWidget {
         AppSection(
           header: 'Partidas recentes',
           children: [
-            if (games.isEmpty)
-              const AppTile(title: 'Nenhuma partida contra o computador ainda'),
+            if (games.isEmpty) const AppTile(title: 'Nenhuma partida ainda'),
             for (final g in games)
               AppTile(
                 title: '${_date(g.at)} · ${g.score.$1} × ${g.score.$2}',
                 subtitle:
                     '${g.hands} ${g.hands == 1 ? 'mão' : 'mãos'} · com '
-                    '${g.names[2]} contra ${g.names[1]} e ${g.names[3]}',
+                    '${g.names[(g.me + 2) % 4]} contra '
+                    '${g.names[(g.me + 1) % 4]} e ${g.names[(g.me + 3) % 4]}',
                 leading: const Icon(Icons.history),
                 onTap: () => _open(context, g, 1),
               ),

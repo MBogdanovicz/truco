@@ -721,6 +721,38 @@ export class Game {
   /** Watching a tournament match ("assistir"): for people in the same
    * tournament who don't play this match. Returns the table as a spectator
    * sees it (no hands, covered cards hidden), from the newest view. */
+  /** "Mãos salvas": the game being played in the room, for a person seated
+   * there, up to the last finished hand (the whole game once it is over),
+   * so nobody learns the cards of a hand still in play. */
+  async history(body: Json) {
+    const room = await this.room(body.roomId as string);
+    const seats = await this.seats(room.id);
+    const me = this.mySeat(seats);
+    const state = await this.state(room.id);
+    const out = runEngine(this.input(room, state));
+    let log = state.log;
+    if (out.phase !== "gameOver") {
+      let cut = 0;
+      log.forEach((e, i) => {
+        if ((e as Json).t === "next") cut = i + 1;
+      });
+      // The "next" that dealt the hand in play is left out too.
+      log = log.slice(0, Math.max(0, cut - 1));
+    }
+    return {
+      rules: room.rules,
+      seed: state.seed,
+      firstDealer: state.first_dealer,
+      bots: room.bots,
+      seat: me.seat,
+      names: [0, 1, 2, 3].map((i) => seats.find((s) => s.seat === i)?.name ?? null),
+      log,
+      gameNo: room.game_no,
+      startedAt: state.started_at,
+      over: out.phase === "gameOver",
+    };
+  }
+
   async watch(body: Json) {
     // A normal room is watched by its code (whoever has it can watch); a
     // tournament match by its id, by the people of the tournament.

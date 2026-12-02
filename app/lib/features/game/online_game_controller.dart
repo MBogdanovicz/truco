@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/game/truco_game.dart';
+import '../../data/hand_history.dart';
 import '../../data/game_room_repository.dart';
 import '../../data/last_room_repository.dart';
 import '../../domain/game/ai.dart';
@@ -238,7 +240,89 @@ class OnlineGameController extends Notifier<OnlineGameState?> {
   void _show(TableView view, {bool busy = false}) {
     _playing = busy;
     final s = state;
+    final before = s?.table;
     if (s != null) state = s.copyWith(table: view);
+    // A hand just ended (the next was dealt, or the game is over): its
+    // cards can be kept in "Mãos salvas".
+    if (before != null &&
+        (view.handNumber > before.handNumber ||
+            (view.phase == GamePhase.gameOver &&
+                before.phase != GamePhase.gameOver))) {
+      unawaited(syncHistory());
+    }
+  }
+
+  // ------------------------------------------------------ hand history --
+
+  /// This game in "Mãos salvas" (by room and start time).
+  String? _historyId;
+
+  /// Fetches the finished hands of the game in the room and keeps them in
+  /// "Mãos salvas", with the marks already made.
+  Future<void> syncHistory() async {
+    final s = state;
+    if (s == null) return;
+    try {
+      final h = await _backend.history(s.roomId);
+      if (h == null || state?.roomId != s.roomId) return;
+      final id = 'room-${s.roomId}-${h['startedAt']}';
+      _historyId = id;
+      final history = ref.read(handHistoryProvider.notifier);
+      final old = ref
+          .read(handHistoryProvider)
+          .where((g) => g.id == id)
+          .firstOrNull;
+      final names = (h['names'] as List?) ?? const [];
+      final game = SavedGame(
+        id: id,
+        at: DateTime.tryParse('${h['startedAt']}')?.toLocal() ?? DateTime.now(),
+        names: [
+          for (var i = 0; i < 4; i++)
+            (i < names.length ? names[i] as String? : null) ??
+                '${onlineBotNames[i]} (IA)',
+        ],
+        rules: TrucoRules.fromJson((h['rules'] as Map).cast<String, Object?>()),
+        seed: (h['seed'] as num).toInt(),
+        firstDealer: (h['firstDealer'] as num).toInt(),
+        bots: [
+          for (final b in (h['bots'] as List))
+            b == null ? null : AiLevel.values.byName(b as String),
+        ],
+        log: [
+          for (final e in h['log'] as List) (e as Map).cast<String, Object?>(),
+        ],
+        marks: old?.marks ?? const [],
+        me: (h['seat'] as num?)?.toInt() ?? 0,
+      );
+      history.save(game);
+    } on Object catch (e) {
+      debugPrint('Hand history: $e');
+    }
+  }
+
+  /// The hand being played now, for the 🔖.
+  int? get currentHand => state?.table?.handNumber;
+
+  bool get currentHandMarked {
+    final id = _historyId, hand = currentHand;
+    if (id == null || hand == null) return false;
+    final g = ref.read(handHistoryProvider).where((g) => g.id == id);
+    return g.firstOrNull?.marks.any((m) => m.hand == hand) ?? false;
+  }
+
+  /// Marks the hand in play (kept once it ends), or unmarks it.
+  Future<void> toggleMark([String note = '']) async {
+    final hand = currentHand;
+    if (hand == null) return;
+    if (_historyId == null) await syncHistory();
+    final id = _historyId;
+    if (id == null) return;
+    final history = ref.read(handHistoryProvider.notifier);
+    if (currentHandMarked) {
+      history.unmark(id, hand);
+    } else {
+      history.mark(id, HandMark(hand: hand, note: note.trim()));
+    }
   }
 
   /// What the table screen draws.
