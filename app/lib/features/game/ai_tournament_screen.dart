@@ -25,7 +25,10 @@ class AiTournamentScreen extends ConsumerStatefulWidget {
 
 class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
   AiTournamentFormat _format = AiTournamentFormat.knockout;
+
+  /// Null: not chosen yet; [_random]: drawn when the tournament starts.
   String? _partner;
+  static const _random = '?';
   bool _simulating = false;
 
   @override
@@ -133,6 +136,18 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
         header: 'Seu parceiro',
         footer: 'Os outros formam as duplas adversárias, sorteadas.',
         children: [
+          AppTile(
+            key: const ValueKey('partner-random'),
+            title: 'Sorteado',
+            subtitle: 'O app escolhe um dos jogadores para você.',
+            leading: Icon(
+              _partner == _random
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off,
+              color: _partner == _random ? AppColors.felt : null,
+            ),
+            onTap: () => setState(() => _partner = _random),
+          ),
           for (final p in personas)
             AppTile(
               key: ValueKey('partner-${p.name}'),
@@ -154,7 +169,12 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
             ? null
             : () => ref
                   .read(aiTournamentProvider.notifier)
-                  .start(_format, _partner!),
+                  .start(
+                    _format,
+                    _partner == _random
+                        ? (personas.toList()..shuffle()).first.name
+                        : _partner!,
+                  ),
       ),
       const SizedBox(height: 24),
     ];

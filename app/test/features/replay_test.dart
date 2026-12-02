@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:truco/data/hand_history.dart';
 import 'package:truco/domain/game/ai.dart';
@@ -12,6 +14,7 @@ void main() {
       rules: TrucoRules.paulista,
       seed: 7,
       firstDealer: 3,
+      random: Random(7),
       bots: const [
         AiLevel.medium,
         AiLevel.medium,

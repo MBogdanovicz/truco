@@ -76,6 +76,9 @@ void main() {
       Random(3),
     );
     expect(max(r.scoreA, r.scoreB), greaterThanOrEqualTo(12));
-    expect(r.game.session().game.scores.values.reduce(max), greaterThanOrEqualTo(12));
+    expect(
+      r.game.session().game.scores.values.reduce(max),
+      greaterThanOrEqualTo(12),
+    );
   });
 }
