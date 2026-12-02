@@ -147,6 +147,14 @@ class HomeScreen extends ConsumerWidget {
             subtitle: 'Situações de jogo com o professor. O básico é grátis.',
             onTap: () => context.push('/jogo/treinar'),
           ),
+          _MenuItem(
+            icon: AppIcon.history,
+            color: Colors.blueGrey,
+            title: 'Mãos salvas',
+            subtitle:
+                'Reveja as partidas contra o computador, jogada a jogada.',
+            onTap: () => context.push('/jogo/maos'),
+          ),
         ],
       ),
       (

@@ -136,5 +136,7 @@ const releaseNotes = <ReleaseNote>[
     'Tentos em vez de pontos em todo o app.',
     'O computador truca antes de matar a carta, como na mesa, e não na '
         'hora de tornar.',
+    'Novo: Mãos salvas. As partidas contra o computador ficam guardadas, '
+        'dá para marcar uma mão na mesa (🔖) e rever jogada a jogada.',
   ]),
 ];

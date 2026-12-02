@@ -89,6 +89,7 @@ class GameTableActions {
     this.onDismissTip,
     this.onShowCode,
     this.onInfo,
+    this.onMark,
     this.showCards,
     this.skipShow,
   });
@@ -115,6 +116,9 @@ class GameTableActions {
 
   /// "Treinar": reopens the situation (or the answer) popup.
   final VoidCallback? onInfo;
+
+  /// "Marcar mão": keeps this hand for review in "Mãos salvas".
+  final VoidCallback? onMark;
 
   /// "Mostrar cartas" after a hand worth 3+, and passing on it.
   final VoidCallback? showCards;
@@ -250,6 +254,7 @@ class _GameTableState extends State<GameTable> {
                       onBack: a.onLeave,
                       onShowCode: a.onShowCode,
                       onInfo: a.onInfo,
+                      onMark: a.onMark,
                     ),
                     Expanded(child: _table()),
                     if (m.tip != null) _tip(m.tip!),
@@ -804,12 +809,14 @@ class _TopBar extends StatelessWidget {
     required this.onBack,
     this.onShowCode,
     this.onInfo,
+    this.onMark,
   });
 
   final TableView view;
   final VoidCallback onBack;
   final VoidCallback? onShowCode;
   final VoidCallback? onInfo;
+  final VoidCallback? onMark;
 
   @override
   Widget build(BuildContext context) {
@@ -843,6 +850,16 @@ class _TopBar extends StatelessWidget {
               onPressed: onShowCode,
               icon: const Icon(Icons.tag, color: Colors.white),
               tooltip: 'Código da sala',
+            ),
+          if (onMark != null)
+            IconButton(
+              key: const ValueKey('mark-hand'),
+              onPressed: onMark,
+              icon: const Icon(
+                Icons.bookmark_add_outlined,
+                color: Colors.white,
+              ),
+              tooltip: 'Marcar mão',
             ),
           if (onInfo != null)
             IconButton(

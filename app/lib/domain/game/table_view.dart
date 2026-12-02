@@ -154,7 +154,16 @@ class TableView {
       ? currentPlays
       : (showLastRound && rounds.isNotEmpty ? rounds.last.plays : const []);
 
-  TableView copyWith({int? delayMs}) => TableView(
+  TableView copyWith({
+    int? delayMs,
+    List<Card>? partnerHand,
+    bool? mustAnswer,
+    bool? myTurn,
+    bool? canShow,
+    bool? canRaise,
+    bool? canCover,
+    bool? showLastRound,
+  }) => TableView(
     me: me,
     rules: rules,
     phase: phase,
@@ -173,20 +182,20 @@ class TableView {
     currentPlays: currentPlays,
     hand: hand,
     handCounts: handCounts,
-    partnerHand: partnerHand,
+    partnerHand: partnerHand ?? this.partnerHand,
     partnerShownForRaise: partnerShownForRaise,
-    canCover: canCover,
-    canRaise: canRaise,
-    mustAnswer: mustAnswer,
-    myTurn: myTurn,
+    canCover: canCover ?? this.canCover,
+    canRaise: canRaise ?? this.canRaise,
+    mustAnswer: mustAnswer ?? this.mustAnswer,
+    myTurn: myTurn ?? this.myTurn,
     winner: winner,
     forfeited: forfeited,
     shown: shown,
     revealing: revealing,
-    canShow: canShow,
+    canShow: canShow ?? this.canShow,
     speech: speech,
     toast: toast,
-    showLastRound: showLastRound,
+    showLastRound: showLastRound ?? this.showLastRound,
     delayMs: delayMs ?? this.delayMs,
     draw: draw,
   );

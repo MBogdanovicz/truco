@@ -16,6 +16,7 @@ import 'features/groups/group_detail_screen.dart';
 import 'features/groups/groups_screen.dart';
 import 'features/groups/join_group_screen.dart';
 import 'features/history/history_screen.dart';
+import 'features/history/saved_hands_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/premium/premium_screen.dart';
 import 'features/ranking/ranking_screen.dart';
@@ -152,6 +153,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'treinar',
                 builder: (_, _) => const TrainingScreen(),
+              ),
+              GoRoute(
+                path: 'maos',
+                builder: (_, _) => const SavedHandsScreen(),
               ),
               GoRoute(
                 path: 'regras',

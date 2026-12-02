@@ -79,8 +79,38 @@ class GameTableScreen extends ConsumerWidget {
             await Ads.beforeGame(ref);
             ctrl.rematch();
           },
+          onMark: () => _mark(context, ctrl),
         ),
       ),
     );
+  }
+}
+
+Future<void> _mark(BuildContext context, LocalGameController ctrl) async {
+  final hand = ctrl.currentHand;
+  if (hand == null) return;
+  final note = TextEditingController();
+  final ok = await showAppDialog<bool>(
+    context,
+    title: 'Marcar a mão $hand',
+    content: Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: AppTextField(
+        controller: note,
+        label: 'Nota (opcional)',
+        maxLength: 120,
+      ),
+    ),
+    actions: const [
+      AppDialogAction(label: 'Cancelar', value: false),
+      AppDialogAction(label: 'Marcar', value: true, isPrimary: true),
+    ],
+  );
+  final text = note.text;
+  note.dispose();
+  if (ok != true) return;
+  ctrl.markHand(text);
+  if (context.mounted) {
+    showAppToast(context, 'Mão $hand marcada. Veja em Mãos salvas.');
   }
 }

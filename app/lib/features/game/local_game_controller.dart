@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/hand_history.dart';
 import '../../data/training_exams.dart';
 import '../../domain/game/ai.dart';
 import '../../domain/game/cards.dart';
@@ -233,8 +234,50 @@ class LocalGameController extends Notifier<GameTableModel?> {
     _hint = null;
     _hintKey = null;
     _report = CoachReport();
+    _saved = SavedGame(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      at: DateTime.now(),
+      names: _names,
+      rules: setup.rules,
+      seed: session.seed,
+      firstDealer: session.firstDealer,
+      bots: session.bots,
+      log: const [],
+    );
     _show(session.viewFor(humanSeat), busy: true);
     _play(session.advance());
+  }
+
+  /// This game in the hand history ("Mãos salvas").
+  SavedGame? _saved;
+
+  void _record() {
+    final s = _session, saved = _saved;
+    if (s == null || saved == null) return;
+    // Only once something happened: a game left at once isn't kept.
+    if (s.log.isEmpty) return;
+    _saved = saved.copyWith(log: [...s.log]);
+    ref.read(handHistoryProvider.notifier).save(_saved!);
+  }
+
+  /// The hand being played now, for "Marcar mão".
+  int? get currentHand {
+    final saved = _saved, s = _session;
+    if (saved == null || s == null) return null;
+    return saved.copyWith(log: [...s.log]).hands;
+  }
+
+  /// Marks the current hand for review, with an optional note.
+  void markHand(String note) {
+    _record();
+    final saved = _saved, hand = currentHand;
+    if (saved == null || hand == null) return;
+    ref
+        .read(handHistoryProvider.notifier)
+        .mark(saved.id, HandMark(hand: hand, note: note.trim()));
+    _saved = ref
+        .read(handHistoryProvider)
+        .firstWhere((g) => g.id == saved.id, orElse: () => saved);
   }
 
   void quit() {
@@ -318,6 +361,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
   void _play(Frames frames) {
     final mine = frames[humanSeat] ?? const [];
     if (mine.isNotEmpty) _player.enqueue(mine);
+    _record();
   }
 
   void _show(TableView view, {bool busy = false}) {
