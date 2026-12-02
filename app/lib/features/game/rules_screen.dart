@@ -82,7 +82,9 @@ class _RulesScreenState extends State<RulesScreen> {
         'Truco',
         [
           'A mão vale ${r.baseValue}. Na sua vez, antes de jogar, você pode '
-              'pedir truco. Os adversários aceitam, correm ou aumentam.',
+              'pedir truco. Quem responde é o próximo a jogar: aceita, corre '
+              'ou aumenta, e o parceiro dele não decide por ele. Num aumento '
+              '(seis, nove, doze), responde quem está na vez.',
           'Sequência: $raises.',
           'Se correrem, quem pediu leva o valor que a mão tinha antes do '
               'pedido. Quem aceitou um pedido pode aumentar depois, na sua vez; '

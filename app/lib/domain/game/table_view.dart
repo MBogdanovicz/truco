@@ -217,10 +217,7 @@ class TableView {
     );
     final team = teamOfSeat(seat);
     final mustAnswer = switch (g.phase) {
-      GamePhase.raisePending =>
-        g.pending!.team != team &&
-            g.pending!.refusedBy != seat &&
-            mayAnswer(seat),
+      GamePhase.raisePending => g.responder == seat && mayAnswer(seat),
       GamePhase.decision => g.decisionTeam == team && mayAnswer(seat),
       _ => false,
     };

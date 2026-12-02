@@ -158,11 +158,11 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    // Dealer 0: seat 1 (an opponent) leads and calls truco against us.
+    // Dealer 2: seat 3 (an opponent) leads and calls truco; we are next.
     final session = GameSession(
       rules: TrucoRules.paulista.copyWith(dealerSeesPartnerThirdCard: false),
       seed: 3,
-      firstDealer: 0,
+      firstDealer: 2,
       bots: const [null, AiLevel.easy, AiLevel.easy, AiLevel.easy],
     );
     Widget table() => MaterialApp(
@@ -185,7 +185,7 @@ void main() {
     await tester.pumpWidget(table());
     final partner = session.game.handOf(2);
     expect(find.byKey(ValueKey('shown-${partner.first.id}')), findsNothing);
-    session.game.apply(const Raise(1));
+    session.game.apply(const Raise(3));
     await tester.pumpWidget(table());
     for (final c in partner) {
       expect(find.byKey(ValueKey('shown-${c.id}')), findsOneWidget);

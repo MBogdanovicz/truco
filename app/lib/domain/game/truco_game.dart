@@ -284,8 +284,12 @@ class TrucoGame {
   int? get responder {
     switch (_phase) {
       case GamePhase.raisePending:
-        final refused = _pending!.refusedBy;
-        return refused != null ? partnerOf(refused) : nextSeat(_pending!.seat);
+        // Whoever is on turn decides: the player whose turn it is, when the
+        // raise comes back to them (seis over their truco), otherwise the
+        // next to play after the caller. The partner may not decide.
+        final p = _pending!;
+        if (p.refusedBy != null) return partnerOf(p.refusedBy!);
+        return teamOfSeat(_turn) != p.team ? _turn : nextSeat(_turn);
       case GamePhase.decision:
         final t = _decisionTeam!;
         final first = nextSeat(_dealer);
@@ -351,9 +355,7 @@ class TrucoGame {
         if (team != _decisionTeam) return const [];
         return [Accept(seat), Fold(seat)];
       case GamePhase.raisePending:
-        if (team == _pending!.team) return const [];
-        // The one who wanted to run waits for the partner's answer.
-        if (_pending!.refusedBy == seat) return const [];
+        if (seat != responder) return const [];
         return [
           Accept(seat),
           Fold(seat),
@@ -442,17 +444,6 @@ class TrucoGame {
     if (_phase == GamePhase.decision) {
       events.add(DecisionMade(seat, play: false));
       _endHand(teamOfSeat(seat).other, rules.baseValue);
-      return;
-    }
-    final p = _pending!;
-    if (p.refusedBy == null) {
-      // The first to answer wants to run: the partner has the last word.
-      _pending = PendingRaise(
-        seat: p.seat,
-        toLevel: p.toLevel,
-        refusedBy: seat,
-      );
-      events.add(Folded(seat, partnerDecides: true));
       return;
     }
     events.add(Folded(seat));

@@ -127,4 +127,10 @@ const releaseNotes = <ReleaseNote>[
         'conquista de formado.',
     'Jogar online: ao vivo e partida lenta na mesma seção.',
   ]),
+  ReleaseNote(12, [
+    'Truco como no regulamento: quem responde é o jogador da vez (o próximo '
+        'a jogar), e o parceiro não decide por ele.',
+    'O professor e o computador difícil calculam melhor quando veem as '
+        'cartas do parceiro.',
+  ]),
 ];

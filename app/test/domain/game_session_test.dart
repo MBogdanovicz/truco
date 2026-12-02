@@ -136,15 +136,13 @@ void main() {
   });
 
   group('showing the cards after a hand worth 3+', () {
-    /// Truco at once, and the other team runs (both of them).
+    /// Truco at once, and the other team runs.
     GameSession trucoHand() {
       final s = people();
       final caller = s.waitingFor!;
       s.act(caller, Raise(caller));
       final answer = s.waitingFor!;
       s.act(answer, Fold(answer));
-      final last = s.waitingFor!;
-      s.act(last, Fold(last));
       return s;
     }
 

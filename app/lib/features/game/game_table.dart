@@ -561,11 +561,9 @@ class _GameTableState extends State<GameTable> {
         final p = v.pending!;
         final asked = v.rules.stakes[p.toLevel];
         if (mine) {
-          final refused = p.refusedBy;
           prompt =
               '${m.names[p.seat]} pediu '
-              '${v.rules.raiseName(p.toLevel - 1).toLowerCase()} (vale $asked)'
-              '${refused == null ? '' : '. ${m.names[refused]} quer correr: você decide'}';
+              '${v.rules.raiseName(p.toLevel - 1).toLowerCase()} (vale $asked)';
           buttons.addAll([
             _ActionButton('Aceitar', AppColors.gold, a.accept),
             _ActionButton('Correr', Colors.white24, a.fold),
@@ -577,13 +575,12 @@ class _GameTableState extends State<GameTable> {
               ),
           ]);
         } else if (!m.busy) {
-          final refused = p.refusedBy;
-          prompt = refused == v.me
-              ? 'Você quer correr. Esperando a decisão do parceiro…'
-              : refused != null && teamOfSeat(refused) == v.team
-              ? '${m.names[refused]} quer correr. Esperando…'
-              : refused != null
-              ? '${m.names[refused]} quer correr. O parceiro decide…'
+          // Only the player on turn answers (never the partner for them).
+          final answerer = teamOfSeat(v.turn) != p.team
+              ? v.turn
+              : nextSeat(v.turn);
+          prompt = answerer != v.me && teamOfSeat(answerer) == v.team
+              ? '${m.names[answerer]} decide…'
               : 'Esperando a resposta…';
         }
       case GamePhase.playing:

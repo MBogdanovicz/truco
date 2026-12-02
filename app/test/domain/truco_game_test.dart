@@ -66,10 +66,13 @@ void main() {
       g.apply(const Raise(0));
       expect(g.phase, GamePhase.raisePending);
       expect(g.legalActions(2), isEmpty); // own team can't answer
+      expect(g.legalActions(3), isEmpty); // only the next to play answers
       g.apply(const Raise(1)); // seis: accepts truco (3) and raises
       expect(g.stakeLevel, 1);
-      g.apply(const Fold(2));
-      g.apply(const Fold(0)); // the partner runs too
+      // The seis comes back to the player on turn, not to the partner.
+      expect(g.responder, 0);
+      expect(g.legalActions(2), isEmpty);
+      g.apply(const Fold(0));
       expect(g.scores[Team.b], 3);
       expect(g.phase, GamePhase.handOver);
     });
@@ -77,31 +80,27 @@ void main() {
     test('accepted truco is worth 3 and the same team cannot raise again', () {
       final g = TrucoGame(rules: TrucoRules.paulista, seed: 2, firstDealer: 3);
       g.apply(const Raise(0));
-      g.apply(const Accept(3));
+      g.apply(const Accept(1));
       expect(g.handValue, 3);
       expect(g.canRaise(0), isFalse);
       g.apply(PlayCard(0, g.handOf(0).first));
       expect(g.canRaise(1), isTrue);
     });
 
-    test('the first to answer runs: the partner decides', () {
+    test('only the next to play answers; running ends the hand', () {
       final g = TrucoGame(rules: TrucoRules.paulista, seed: 3, firstDealer: 3);
       g.apply(const Raise(0));
+      expect(g.responder, 1);
+      expect(g.legalActions(3), isEmpty);
       g.apply(const Fold(1));
-      expect(g.phase, GamePhase.raisePending);
-      expect(g.pending!.refusedBy, 1);
-      expect(g.legalActions(1), isEmpty);
-      expect(g.responder, 3);
-      g.apply(const Accept(3));
-      expect(g.handValue, 3);
-      expect(g.phase, GamePhase.playing);
+      expect(g.phase, GamePhase.handOver);
+      expect(g.scores[Team.a], 1);
     });
 
     test('running from a truco gives the base value', () {
       final g = TrucoGame(rules: TrucoRules.paulista, seed: 3, firstDealer: 3);
       g.apply(const Raise(0));
       g.apply(const Fold(1));
-      g.apply(const Fold(3)); // the partner runs too
       expect(g.scores[Team.a], 1);
     });
 
@@ -131,7 +130,6 @@ void main() {
       // Finish the first hand by a run and set the score.
       g.apply(const Raise(0));
       g.apply(const Fold(1));
-      g.apply(const Fold(3)); // the partner runs too
       g.scores[Team.a] = a;
       g.scores[Team.b] = b;
       g.startNextHand();
@@ -164,7 +162,6 @@ void main() {
       );
       g.apply(const Raise(0));
       g.apply(const Fold(1));
-      g.apply(const Fold(3)); // the partner runs too
       g.scores[Team.a] = 11;
       g.scores[Team.b] = 11;
       g.startNextHand();
@@ -272,8 +269,7 @@ void main() {
     TrucoGame atScores(TrucoRules r, int a, int b) {
       final g = fresh(r, 5)
         ..apply(const Raise(0))
-        ..apply(const Fold(1))
-        ..apply(const Fold(3));
+        ..apply(const Fold(1));
       g.scores[Team.a] = a;
       g.scores[Team.b] = b;
       g.startNextHand();
