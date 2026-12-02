@@ -257,7 +257,7 @@ void main() {
   });
 
   group('signals between partners', () {
-    test('the pé signals the partner before they play; only they see it', () {
+    test('the pé signals the partner before they play; the table sees it', () {
       final s = people();
       // First round: the leader and the next seat are 0-1 places; the
       // contra-pé and pé may signal while their partner hasn't played.
@@ -270,7 +270,10 @@ void main() {
       expect(s.viewFor(lead).partnerSignal, 'call');
       expect(s.viewFor(contra).mySignal, 'call');
       expect(s.viewFor(pe).partnerSignal, isNull);
-      expect(s.viewFor((lead + 1) % 4).partnerSignal, isNull);
+      // Everyone at the table sees it, as at a real one.
+      for (var x = 0; x < 4; x++) {
+        expect(s.viewFor(x).signals[contra], 'call');
+      }
       expect(() => s.signal(contra, 'help'), throwsA(isA<GameRuleError>()));
       // Once the leader played, the contra-pé's chance is gone.
       s.act(lead, PlayCard(lead, s.game.handOf(lead).first));

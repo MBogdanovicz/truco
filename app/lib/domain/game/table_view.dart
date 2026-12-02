@@ -85,6 +85,7 @@ class TableView {
     this.canSignal = false,
     this.mySignal,
     this.partnerSignal,
+    this.signals = const {},
     this.speech = const {},
     this.toast,
     this.showLastRound = false,
@@ -143,10 +144,13 @@ class TableView {
 
   /// The contra-pé and the pé may signal the partner who plays before them
   /// in the round: "call" (chamar o jogo: I've got it) or "help" (play a
-  /// strong card). Only the partner sees it.
+  /// strong card). Everyone at the table sees them, as at a real one.
   final bool canSignal;
   final String? mySignal;
   final String? partnerSignal;
+
+  /// This round's signals, by seat.
+  final Map<int, String> signals;
   final Map<int, String> speech;
   final String? toast;
   final bool showLastRound;
@@ -214,6 +218,7 @@ class TableView {
     canSignal: canSignal ?? this.canSignal,
     mySignal: mySignal,
     partnerSignal: partnerSignal,
+    signals: signals,
     speech: speech,
     toast: toast,
     showLastRound: showLastRound ?? this.showLastRound,
@@ -236,6 +241,7 @@ class TableView {
     bool canSignal = false,
     String? mySignal,
     String? partnerSignal,
+    Map<int, String> signals = const {},
     DrawView? draw,
   }) {
     final v = g.viewFor(seat);
@@ -297,6 +303,7 @@ class TableView {
       canSignal: canSignal,
       mySignal: mySignal,
       partnerSignal: partnerSignal,
+      signals: Map.unmodifiable(signals),
       speech: Map.unmodifiable({...talk.speech, ...suggestions}),
       toast: talk.toastFor(team),
       showLastRound: talk.showLastRound,
@@ -348,6 +355,8 @@ class TableView {
     if (canSignal) 'canSignal': true,
     'mySignal': ?mySignal,
     'partnerSignal': ?partnerSignal,
+    if (signals.isNotEmpty)
+      'signals': {for (final e in signals.entries) '${e.key}': e.value},
     if (speech.isNotEmpty)
       'speech': {for (final e in speech.entries) '${e.key}': e.value},
     if (toast != null) 'toast': toast,
@@ -415,6 +424,10 @@ class TableView {
       canSignal: j['canSignal'] == true,
       mySignal: j['mySignal'] as String?,
       partnerSignal: j['partnerSignal'] as String?,
+      signals: {
+        for (final e in ((j['signals'] as Map?) ?? const {}).entries)
+          int.parse(e.key as String): e.value as String,
+      },
       speech: {
         for (final e in ((j['speech'] as Map?) ?? const {}).entries)
           int.parse(e.key as String): e.value as String,

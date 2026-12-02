@@ -221,6 +221,7 @@ class GameSession {
     canSignal: canSignalFor(seat),
     mySignal: _signalsNow[seat],
     partnerSignal: _signalsNow[partnerOf(seat)],
+    signals: _signalsNow,
     draw: _drawing ? _drawView(seat) : null,
   );
 

@@ -686,6 +686,7 @@ class _GameTableState extends State<GameTable> {
             _ActionButton('Me ajuda', Colors.white24, () => a.signal!('help')),
           ]);
         } else if (v.mySignal != null && !m.busy) {
+          // The viewer's own cards don't move: a word says what they did.
           prompt = v.mySignal == 'call'
               ? 'Você chamou o jogo.'
               : 'Você pediu ajuda ao parceiro.';
@@ -1058,9 +1059,9 @@ class _SeatBadge extends StatelessWidget {
             ),
             child: badge,
           );
-    // The partner's signal (only the viewer sees it): "help" in words,
-    // "call" as their cards being pulled in, as at a real table.
-    final signal = position == 2 ? v.partnerSignal : null;
+    // A signal, seen by everyone as at a real table: "help" in words,
+    // "call" as the cards being pulled in.
+    final signal = position == 0 ? null : v.signals[seat];
     final text = signal == 'help' ? 'Por favor, me ajuda! 🙏' : said;
     final bubble = text == null
         ? null
@@ -1103,6 +1104,12 @@ class _SeatBadge extends StatelessWidget {
     if (signal == 'call') {
       cards = _PulledCards(
         key: ValueKey('call-${v.handNumber}-${v.rounds.length}'),
+        // Toward the player: up across the table, out to the sides.
+        toward: switch (position) {
+          1 => const Offset(1, 0),
+          3 => const Offset(-1, 0),
+          _ => const Offset(0, -1),
+        },
         child: cards,
       );
     }
@@ -1123,9 +1130,10 @@ class _SeatBadge extends StatelessWidget {
 
 /// "Chamar o jogo": the partner pulls their cards in, twice, subtly.
 class _PulledCards extends StatefulWidget {
-  const _PulledCards({super.key, required this.child});
+  const _PulledCards({super.key, required this.child, required this.toward});
 
   final Widget child;
+  final Offset toward;
 
   @override
   State<_PulledCards> createState() => _PulledCardsState();
@@ -1162,8 +1170,7 @@ class _PulledCardsState extends State<_PulledCards>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _c,
     builder: (context, child) => Transform.translate(
-      // Up, toward the partner across the table.
-      offset: Offset(0, -7 * Curves.easeOut.transform(_c.value)),
+      offset: widget.toward * (7 * Curves.easeOut.transform(_c.value)),
       child: Transform.scale(scale: 1 - 0.04 * _c.value, child: child),
     ),
     child: widget.child,

@@ -132,7 +132,7 @@ const releaseNotes = <ReleaseNote>[
         'a jogar). O parceiro pode dar a opinião (Joga, Corre ou Seis), mas '
         'não decide por ele. O computador parceiro também opina.',
     'Sinais: o pé e o contra-pé podem chamar o jogo (as cartas são puxadas '
-        'de leve) ou pedir "por favor, me ajuda!" ao parceiro. Só a dupla vê.',
+        'de leve) ou pedir "por favor, me ajuda!" ao parceiro, à vista de todos.',
     'O professor e o computador difícil calculam melhor quando veem as '
         'cartas do parceiro.',
     'Fim de jogo: uma pausa antes da revanche, para ver a última carta.',
