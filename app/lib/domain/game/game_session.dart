@@ -192,6 +192,22 @@ class GameSession {
 
   BotStyle _styleOf(int seat) =>
       seat < styles.length ? styles[seat] : BotStyle.neutral;
+
+  /// What a raise from each seat says about their cards (see
+  /// [TrucoBot.raiseWeights]): an easy computer calls at random, a loose
+  /// one ("truca à toa", lots of facão) says less, a careful one more.
+  List<double> get _raiseWeights => [
+    for (var s = 0; s < 4; s++)
+      switch (bots[s]) {
+        null => 1.8,
+        AiLevel.easy => 1.0,
+        _ =>
+          (1.8 - _styleOf(s).raise * -4 - (_styleOf(s).facao - 1) * 0.15).clamp(
+            1.0,
+            2.4,
+          ),
+      },
+  ];
   final List<Map<String, Object?>> log;
   final Random _random;
   late TrucoGame game;
@@ -360,6 +376,7 @@ class GameSession {
       bots[partner]!,
       random: _random,
       style: _styleOf(partner),
+      raiseWeights: _raiseWeights,
     ).suggestAnswer(game.viewFor(partner));
     final a = switch (answer) {
       Accept() => 'accept',
@@ -595,6 +612,7 @@ class GameSession {
         bots[seat]!,
         random: _random,
         style: _styleOf(seat),
+        raiseWeights: _raiseWeights,
       ).decide(game.viewFor(seat), partnerSignal: _signalsNow[partnerOf(seat)]);
       game.apply(action);
       log.add(actionToJson(action));

@@ -49,8 +49,18 @@ class BotStyle {
 /// * hard: simulates many possible deals of the unknown cards to pick the
 ///   card and the bet with the best odds, and bluffs now and then.
 class TrucoBot {
-  TrucoBot(this.level, {Random? random, this.style = BotStyle.neutral})
-    : _random = random ?? Random();
+  TrucoBot(
+    this.level, {
+    Random? random,
+    this.style = BotStyle.neutral,
+    this.raiseWeights,
+  }) : _random = random ?? Random();
+
+  /// How much a raise from each seat says about their cards (the weight of
+  /// a good card in their hand when they call): about 1.8 for someone who
+  /// calls with good cards, 1 for someone who calls at random (an easy
+  /// computer, "truca à toa"). Null: 1.8 for everyone.
+  final List<double>? raiseWeights;
 
   final AiLevel level;
   final Random _random;
@@ -364,6 +374,8 @@ class TrucoBot {
     final oppRaised =
         level == AiLevel.hard &&
         (v.pending?.team == v.team.other || v.lastRaiser == v.team.other);
+    final raiser = v.pending?.team == v.team.other ? v.pending!.seat : null;
+    final raiseWeight = raiser == null ? 1.8 : (raiseWeights?[raiser] ?? 1.8);
     var wins = 0.0, total = 0.0;
     for (var i = 0; i < samples; i++) {
       pool.shuffle(deals);
@@ -387,7 +399,7 @@ class TrucoBot {
       if (oppRaised) {
         for (final s in [nextSeat(v.seat), nextSeat(partner)]) {
           for (final str in hands[s]) {
-            if (str >= 8) weight *= 1.8;
+            if (str >= 8) weight *= raiseWeight;
           }
         }
       }

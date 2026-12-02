@@ -60,4 +60,24 @@ void main() {
       expect(a, isA<Fold>(), reason: 'seed $seed');
     }
   });
+
+  test("first round made with the gato, an easy player's truco says little: "
+      'Seu Lúcio mostly accepts', () {
+    final g = _hand('lucio_calls_a_loose_truco');
+    final start = g.handStarts[2];
+    final k = g.log.indexWhere((e) => e['t'] == 'fold' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    var accepted = 0;
+    for (var seed = 0; seed < 40; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Seu Lúcio')!.style,
+        // Zeca (seat 1) is an easy computer: he calls at random.
+        raiseWeights: const [1.8, 1.0, 1.8, 1.8],
+      ).decide(v);
+      if (a is Accept) accepted++;
+    }
+    expect(accepted, greaterThan(24));
+  });
 }
