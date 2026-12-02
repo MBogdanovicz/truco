@@ -18,6 +18,7 @@ import 'features/groups/groups_screen.dart';
 import 'features/groups/join_group_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/history/saved_hands_screen.dart';
+import 'features/history/shared_hand_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/premium/premium_screen.dart';
 import 'features/ranking/ranking_screen.dart';
@@ -49,6 +50,8 @@ String? authRedirect({
   if (!authAvailable) {
     return location.startsWith('/entrar') ? '/' : null;
   }
+  // A shared hand opens for anyone, signed in or not.
+  if (location == '/mao') return null;
   if (user == null) {
     if (location == '/entrar') return null;
     // Keep deep links (e.g. a room invite) across the login.
@@ -175,6 +178,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(path: 'historico', builder: (_, _) => const HistoryScreen()),
+          GoRoute(
+            path: 'mao',
+            builder: (_, state) =>
+                SharedHandScreen(id: state.uri.queryParameters['id']),
+          ),
           GoRoute(
             path: 'configuracoes',
             builder: (_, _) => const SettingsScreen(),

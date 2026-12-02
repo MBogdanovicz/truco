@@ -137,7 +137,9 @@ const releaseNotes = <ReleaseNote>[
     'O computador truca antes de matar a carta, como na mesa, e não na '
         'hora de tornar.',
     'Novo: Mãos salvas. As partidas contra o computador ficam guardadas, '
-        'dá para marcar uma mão na mesa (🔖) e rever jogada a jogada.',
+        'dá para marcar uma mão na mesa (🔖) e rever jogada a jogada. Vale '
+        'também para as partidas online e de torneio, e dá para mandar o '
+        'link de uma mão para os amigos.',
     'Novos adversários: três jogadores em cada nível, cada um com seu '
         'jeito de jogar. Toque no nome na mesa para ver o estilo.',
     'Entrar com passkey: crie uma em Configurações e entre com a digital, '

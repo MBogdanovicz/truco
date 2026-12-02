@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/hand_history.dart';
+import '../../data/shared_hands.dart';
 import '../../domain/game/table_view.dart';
 import '../../domain/scorekeeper/team.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
@@ -49,10 +50,13 @@ bool _same(TableView a, TableView b) =>
     a.pending?.toLevel == b.pending?.toLevel;
 
 class ReplayScreen extends ConsumerStatefulWidget {
-  const ReplayScreen({super.key, required this.gameId, this.hand = 1});
+  const ReplayScreen({super.key, this.gameId = '', this.hand = 1, this.shared});
 
   final String gameId;
   final int hand;
+
+  /// A hand someone shared by link (not in this device's history).
+  final SavedGame? shared;
 
   @override
   ConsumerState<ReplayScreen> createState() => _ReplayScreenState();
@@ -64,10 +68,12 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
   int _step = 0;
   Timer? _timer;
 
-  SavedGame? get _game => ref
-      .read(handHistoryProvider)
-      .where((g) => g.id == widget.gameId)
-      .firstOrNull;
+  SavedGame? get _game =>
+      widget.shared ??
+      ref
+          .read(handHistoryProvider)
+          .where((g) => g.id == widget.gameId)
+          .firstOrNull;
 
   @override
   void initState() {
@@ -161,6 +167,25 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
     return ok == true ? text : null;
   }
 
+  Future<void> _share(SavedGame g) async {
+    try {
+      final link = await ref.read(sharedHandsProvider).share(g, _hand);
+      await Clipboard.setData(ClipboardData(text: link));
+      if (mounted) {
+        showAppToast(context, 'Link da mão copiado. É só colar e mandar.');
+      }
+    } on Object catch (e) {
+      debugPrint('Share hand: $e');
+      if (mounted) {
+        showAppToast(
+          context,
+          'Não foi possível compartilhar agora. Entre com seu e-mail e '
+          'tente de novo.',
+        );
+      }
+    }
+  }
+
   Future<void> _copy(SavedGame g) async {
     await Clipboard.setData(ClipboardData(text: g.export(hand: _hand)));
     if (mounted) {
@@ -213,7 +238,9 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
                 children: [
                   if (mark != null)
                     InkWell(
-                      onTap: () => _editNote(g, mark),
+                      onTap: widget.shared == null
+                          ? () => _editNote(g, mark)
+                          : null,
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
@@ -278,19 +305,27 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
                             ),
                           ),
                         ),
-                        IconButton(
-                          key: const ValueKey('replay-mark'),
-                          tooltip: mark == null
-                              ? 'Marcar a mão'
-                              : 'Desmarcar a mão',
-                          color: mark == null ? Colors.white : Colors.amber,
-                          onPressed: () => _toggleMark(g, mark),
-                          icon: Icon(
-                            mark == null
-                                ? Icons.bookmark_add_outlined
-                                : Icons.bookmark,
+                        if (widget.shared == null)
+                          IconButton(
+                            key: const ValueKey('replay-mark'),
+                            tooltip: mark == null
+                                ? 'Marcar a mão'
+                                : 'Desmarcar a mão',
+                            color: mark == null ? Colors.white : Colors.amber,
+                            onPressed: () => _toggleMark(g, mark),
+                            icon: Icon(
+                              mark == null
+                                  ? Icons.bookmark_add_outlined
+                                  : Icons.bookmark,
+                            ),
                           ),
-                        ),
+                        if (widget.shared == null)
+                          IconButton(
+                            tooltip: 'Compartilhar o link da mão',
+                            color: Colors.white,
+                            onPressed: () => _share(g),
+                            icon: const Icon(Icons.share),
+                          ),
                         IconButton(
                           tooltip: 'Copiar a mão',
                           color: Colors.white,
