@@ -204,11 +204,20 @@ class GameRuleError implements Exception {
 /// on the host of an online or nearby room later. Players only ever see a
 /// [PlayerView].
 class TrucoGame {
-  TrucoGame({required this.rules, int? seed, int firstDealer = 3})
-    : _random = Random(seed),
-      _dealer = (firstDealer + 3) % 4 {
+  TrucoGame({
+    required this.rules,
+    int? seed,
+    int firstDealer = 3,
+    List<Card>? deck,
+  }) : _random = Random(seed),
+       _dealer = (firstDealer + 3) % 4,
+       _fixedDeck = deck {
     startNextHand();
   }
+
+  /// Tests only: the first hand's deck (seat 0's cards first, then 1, 2, 3,
+  /// then the vira).
+  final List<Card>? _fixedDeck;
 
   final TrucoRules rules;
   final Random _random;
@@ -230,6 +239,13 @@ class TrucoGame {
   int _leader = 0;
   int _stakeLevel = 0;
   Team? _lastRaiser;
+
+  /// The raise waiting for an answer, and the last accepted one, were
+  /// called "no escuro" (no card face up in the round) and without the
+  /// caller's team being at 9 or more on a retruco. Decides a hand where
+  /// every round tied (FPRT rules, 5.2 b and c).
+  bool _pendingBlind = false;
+  bool _acceptedBlind = false;
   PendingRaise? _pending;
   Team? _decisionTeam;
   bool _iron = false;
@@ -311,7 +327,8 @@ class TrucoGame {
     }
     _handNumber++;
     _dealer = nextSeat(_dealer);
-    final deck = [...fullDeck]..shuffle(_random);
+    final fixed = _handNumber == 1 ? _fixedDeck : null;
+    final deck = fixed ?? ([...fullDeck]..shuffle(_random));
     _hands = [for (var s = 0; s < 4; s++) deck.sublist(s * 3, s * 3 + 3)];
     _dealt = [for (final h in _hands) List<Card>.unmodifiable(h)];
     _vira = rules.manilhaMode == ManilhaMode.vira ? deck[12] : null;
@@ -319,6 +336,8 @@ class TrucoGame {
     _current.clear();
     _stakeLevel = 0;
     _lastRaiser = null;
+    _pendingBlind = false;
+    _acceptedBlind = false;
     _pending = null;
     _trucoCalled = false;
     _shown.clear();
@@ -417,8 +436,14 @@ class TrucoGame {
       // Answering with a higher bet accepts the current one first.
       _stakeLevel = _pending!.toLevel;
       _lastRaiser = _pending!.team;
+      _acceptedBlind = _pendingBlind;
     }
     final to = from + 1;
+    // "No escuro": no card face up in this round yet. A retruco from a team
+    // at 9 or more counts, but loses that advantage.
+    final blind = !_current.any((p) => !p.covered);
+    final late = to >= 2 && scores[teamOfSeat(seat)]! >= 9;
+    _pendingBlind = blind && !late;
     _pending = PendingRaise(seat: seat, toLevel: to);
     _phase = GamePhase.raisePending;
     events.add(
@@ -435,6 +460,7 @@ class TrucoGame {
     final p = _pending!;
     _stakeLevel = p.toLevel;
     _lastRaiser = p.team;
+    _acceptedBlind = _pendingBlind;
     _pending = null;
     _phase = GamePhase.playing;
     events.add(RaiseAccepted(seat, value: rules.stakes[_stakeLevel]));
@@ -479,13 +505,27 @@ class TrucoGame {
     );
     final decided = handOutcome(_rounds);
     if (decided != null) {
-      _endHand(decided.winner, handValue);
+      _endHand(decided.winner ?? _allTiedWinner(), handValue);
     } else {
       // The winner leads the next round; after a tie, whoever led the tied
       // round leads again (the pé doesn't change).
       _turn = winner == null ? _leader : result.topSeat;
       _leader = _turn;
     }
+  }
+
+  /// Every round tied (FPRT 5.2 and 5.3): with a truco accepted, whoever
+  /// called it "no escuro" wins and whoever called it seeing a card loses;
+  /// in a mão de onze, the team that isn't at 11 wins. Otherwise nobody
+  /// scores.
+  Team? _allTiedWinner() {
+    final raiser = _lastRaiser;
+    if (_stakeLevel > 0 && raiser != null) {
+      return _acceptedBlind ? raiser : raiser.other;
+    }
+    final decision = _decisionTeam;
+    if (decision != null && !iron) return decision.other;
+    return null;
   }
 
   void _endHand(Team? winner, int points) {

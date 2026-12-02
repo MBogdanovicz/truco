@@ -144,5 +144,8 @@ const releaseNotes = <ReleaseNote>[
         'sem esperar o código por e-mail.',
     'Novo: torneio contra o computador. Escolha o parceiro e enfrente as '
         'duplas do computador em mata-mata ou todos contra todos.',
+    'Regra do regulamento: mão com truco que embucha nas três rodadas vai '
+        'para quem trucou no escuro (quem trucou vendo carta perde). Na mão '
+        'de onze toda embuchada, leva quem não está com 11.',
   ]),
 ];

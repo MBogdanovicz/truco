@@ -443,4 +443,78 @@ void main() {
     expect(total, greaterThan(20));
     expect(afterKill / total, lessThan(0.05));
   });
+
+  group('every round tied (FPRT 5.2 and 5.3)', () {
+    // Vira 4♣: manilhas are the 5s. Seats 0 and 1 hold the same ranks, the
+    // partners lower cards, so every round ties.
+    final deck = [
+      for (final id in [
+        '3c',
+        'Ac',
+        'Kc',
+        '3e',
+        'Ae',
+        'Ke',
+        '4o',
+        '6o',
+        '7o',
+        '4e',
+        '6e',
+        '7e',
+        '4p',
+      ])
+        Card.parse(id),
+    ];
+    TrucoGame fresh() =>
+        TrucoGame(rules: TrucoRules.paulista, firstDealer: 3, deck: deck);
+    void playTies(TrucoGame g, {bool coverLast = false}) {
+      // Seat 0 leads each round (it ties, so the leader stays).
+      for (var r = 0; r < 3 && g.phase == GamePhase.playing; r++) {
+        for (var i = 0; i < 4; i++) {
+          final s = g.turn;
+          final hand = g.handOf(s);
+          final best = hand.reduce(
+            (a, b) =>
+                g.rules.strength(a, vira: g.vira) >
+                    g.rules.strength(b, vira: g.vira)
+                ? a
+                : b,
+          );
+          g.apply(PlayCard(s, s.isEven && s != 0 ? hand.first : best));
+        }
+      }
+    }
+
+    test('truco called with no card on the table wins the tie', () {
+      final g = fresh();
+      expect(g.turn, 0);
+      g.apply(const Raise(0)); // no card face up: "no escuro"
+      g.apply(const Accept(1));
+      playTies(g);
+      expect(g.phase, GamePhase.handOver);
+      expect(g.rounds.every((r) => r.tied), isTrue);
+      expect(g.scores[Team.a], 3);
+    });
+
+    test('truco called seeing a card loses the tie', () {
+      final g = fresh();
+      g.apply(PlayCard(0, Card.parse('3c')));
+      g.apply(const Raise(1)); // the 3 is on the table: "carta exposta"
+      g.apply(const Accept(2));
+      g.apply(PlayCard(1, Card.parse('3e')));
+      g.apply(PlayCard(2, g.handOf(2).first));
+      g.apply(PlayCard(3, g.handOf(3).first));
+      playTies(g);
+      expect(g.rounds.every((r) => r.tied), isTrue);
+      expect(g.scores[Team.a], 3);
+      expect(g.scores[Team.b], 0);
+    });
+
+    test('without truco nobody scores', () {
+      final g = fresh();
+      playTies(g);
+      expect(g.rounds.every((r) => r.tied), isTrue);
+      expect(g.scores.values, everyElement(0));
+    });
+  });
 }
