@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:truco/domain/game/ai.dart';
 import 'package:truco/domain/game/game_session.dart';
@@ -290,6 +292,7 @@ void main() {
         seed: 21,
         firstDealer: 0, // seat 1 leads: 2 is second, 0 is the pé
         bots: const [null, null, AiLevel.medium, AiLevel.medium],
+        random: Random(4),
       );
       expect(s.game.turn, 1);
       expect(s.viewFor(0).canSignal, isTrue);
