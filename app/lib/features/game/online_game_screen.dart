@@ -212,6 +212,7 @@ class _OnlineGameState extends ConsumerState<OnlineGameScreen> {
           showCards: () => _run(_ctrl.showCards),
           skipShow: () => _run(_ctrl.skipShow),
           suggest: (answer) => _run(() => _ctrl.suggest(answer)),
+          signal: (kind) => _run(() => _ctrl.signal(kind)),
           onMark: _ctrl.currentHand == null
               ? null
               : () => toggleMarkWithNote(

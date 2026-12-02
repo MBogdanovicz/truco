@@ -102,6 +102,7 @@ class GameTableActions {
     this.showCards,
     this.skipShow,
     this.suggest,
+    this.signal,
   });
 
   final void Function(deck.Card card, {bool covered}) playCard;
@@ -139,6 +140,10 @@ class GameTableActions {
   /// Advice to the partner who must answer a raise ("accept", "fold" or
   /// "raise"); the partner decides.
   final void Function(String answer)? suggest;
+
+  /// A signal to the partner who plays before the viewer in the round:
+  /// "call" (chamar o jogo) or "help".
+  final void Function(String kind)? signal;
 }
 
 /// The card table: the viewer at the bottom, partner on top, opponents at
@@ -667,6 +672,23 @@ class _GameTableState extends State<GameTable> {
             );
           }
           prompt = v.iron ? 'Sua vez: escolha uma carta às cegas.' : 'Sua vez.';
+          if (v.partnerSignal == 'call') {
+            prompt = '$prompt ${m.names[partnerOf(v.me)]} chamou o jogo.';
+          }
+        } else if (v.canSignal && a.signal != null && !m.busy) {
+          prompt = 'Sinal para ${m.names[partnerOf(v.me)]}:';
+          buttons.addAll([
+            _ActionButton(
+              'Chamar o jogo',
+              Colors.white24,
+              () => a.signal!('call'),
+            ),
+            _ActionButton('Me ajuda', Colors.white24, () => a.signal!('help')),
+          ]);
+        } else if (v.mySignal != null && !m.busy) {
+          prompt = v.mySignal == 'call'
+              ? 'Você chamou o jogo.'
+              : 'Você pediu ajuda ao parceiro.';
         }
       case GamePhase.handOver:
         if (v.canShow && !m.busy) {
@@ -1036,7 +1058,11 @@ class _SeatBadge extends StatelessWidget {
             ),
             child: badge,
           );
-    final bubble = said == null
+    // The partner's signal (only the viewer sees it): "help" in words,
+    // "call" as their cards being pulled in, as at a real table.
+    final signal = position == 2 ? v.partnerSignal : null;
+    final text = signal == 'help' ? 'Por favor, me ajuda! 🙏' : said;
+    final bubble = text == null
         ? null
         : Container(
             margin: const EdgeInsets.symmetric(vertical: 4),
@@ -1046,40 +1072,46 @@ class _SeatBadge extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              said,
+              text,
               style: const TextStyle(
                 color: Colors.black,
                 fontWeight: FontWeight.w800,
               ),
             ),
           );
+    Widget cards = Row(
+      key: ValueKey('hand-$seat'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final c in shown)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: PlayingCardView(
+              key: ValueKey('shown-${c.id}'),
+              card: c,
+              width: big ? revealWidth : backWidth,
+              manilha: v.rules.isManilha(c, vira: v.vira),
+            ),
+          ),
+        for (var i = 0; i < hidden; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: CardBack(width: backWidth),
+          ),
+      ],
+    );
+    if (signal == 'call') {
+      cards = _PulledCards(
+        key: ValueKey('call-${v.handNumber}-${v.rounds.length}'),
+        child: cards,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.all(6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (position != 0)
-            Row(
-              key: ValueKey('hand-$seat'),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final c in shown)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: PlayingCardView(
-                      key: ValueKey('shown-${c.id}'),
-                      card: c,
-                      width: big ? revealWidth : backWidth,
-                      manilha: v.rules.isManilha(c, vira: v.vira),
-                    ),
-                  ),
-                for (var i = 0; i < hidden; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: CardBack(width: backWidth),
-                  ),
-              ],
-            ),
+          if (position != 0) cards,
           const SizedBox(height: 4),
           name,
           ?bubble,
@@ -1087,6 +1119,55 @@ class _SeatBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Chamar o jogo": the partner pulls their cards in, twice, subtly.
+class _PulledCards extends StatefulWidget {
+  const _PulledCards({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_PulledCards> createState() => _PulledCardsState();
+}
+
+class _PulledCardsState extends State<_PulledCards>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _pull();
+  }
+
+  Future<void> _pull() async {
+    for (var i = 0; i < 2 && mounted; i++) {
+      await _c.forward(from: 0);
+      if (!mounted) return;
+      await _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (context, child) => Transform.translate(
+      // Up, toward the partner across the table.
+      offset: Offset(0, -7 * Curves.easeOut.transform(_c.value)),
+      child: Transform.scale(scale: 1 - 0.04 * _c.value, child: child),
+    ),
+    child: widget.child,
+  );
 }
 
 /// The middle of the table, as in a real game: the vira face up with the

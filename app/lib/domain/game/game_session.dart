@@ -218,8 +218,74 @@ class GameSession {
     canShow: canShowFor(seat),
     canSuggest: canSuggestFor(seat),
     suggestions: _suggestionsNow,
+    canSignal: canSignalFor(seat),
+    mySignal: _signalsNow[seat],
+    partnerSignal: _signalsNow[partnerOf(seat)],
     draw: _drawing ? _drawView(seat) : null,
   );
+
+  // ----------------------------------------------------------- signals --
+
+  /// Signals of this round, by seat ("call" or "help"), keyed by
+  /// "hand-round".
+  final Map<String, Map<int, String>> _signals = {};
+
+  String get _roundKey => '${game.handNumber}-${game.rounds.length}';
+
+  Map<int, String> get _signalsNow => game.phase == GamePhase.playing
+      ? (_signals[_roundKey] ?? const {})
+      : const {};
+
+  /// Place of [seat] in the round: 0 leads, 3 is the pé.
+  int _placeInRound(int seat) => (seat - (game.foot + 1) + 4) % 4;
+
+  /// The contra-pé (3rd) and the pé (4th), before their partner plays in
+  /// the round, once per round. Not in a mão de ferro.
+  bool _maySignal(int seat) {
+    if (game.phase != GamePhase.playing || game.iron) return false;
+    final place = _placeInRound(seat);
+    if (place < 2) return false;
+    final partnerPlace = place - 2;
+    return game.currentPlays.length <= partnerPlace &&
+        !(_signals[_roundKey]?.containsKey(seat) ?? false);
+  }
+
+  bool canSignalFor(int seat) => isHuman(seat) && _maySignal(seat);
+
+  /// [seat] signals the partner: "call" (chamar o jogo) or "help".
+  Frames signal(int seat, String kind) {
+    if (!canSignalFor(seat)) throw GameRuleError('no signal now');
+    if (kind != 'call' && kind != 'help') throw GameRuleError('bad signal');
+    (_signals[_roundKey] ??= {})[seat] = kind;
+    log.add({'t': 'signal', 's': seat, 'k': kind});
+    final frames = <int, List<TableView>>{};
+    _snapshot(frames, 0);
+    return frames;
+  }
+
+  /// A computer at the contra-pé or the pé signals the person who plays
+  /// before it: "call" with a card that closes the round, "help" with
+  /// nothing good.
+  void _botSignals(Frames frames) {
+    if (game.phase != GamePhase.playing) return;
+    final waiting = game.turn;
+    if (!isHuman(waiting)) return;
+    final bot = partnerOf(waiting);
+    if (isHuman(bot) || !_maySignal(bot)) return;
+    final best = game
+        .handOf(bot)
+        .map((c) => rules.strength(c, vira: game.vira))
+        .fold(-1, max);
+    final kind = best >= 10
+        ? 'call'
+        : best <= 6
+        ? 'help'
+        : null;
+    if (kind == null || _random.nextDouble() < 0.25) return;
+    (_signals[_roundKey] ??= {})[bot] = kind;
+    log.add({'t': 'signal', 's': bot, 'k': kind});
+    _snapshot(frames, 0);
+  }
 
   // ------------------------------------------------------- suggestions --
 
@@ -458,6 +524,7 @@ class GameSession {
     'show' => show(seat),
     'ready' => pass(seat),
     'suggest' => suggest(seat, j['a']! as String),
+    'signal' => signal(seat, j['k']! as String),
     _ => act(seat, actionFromJson({...j, 's': seat})),
   };
 
@@ -517,6 +584,7 @@ class GameSession {
       final seat = _botToMove();
       if (seat == null) {
         _botSuggests(frames);
+        _botSignals(frames);
         return;
       }
       final wait = talk.roundJustEnded
@@ -526,7 +594,7 @@ class GameSession {
         bots[seat]!,
         random: _random,
         style: _styleOf(seat),
-      ).decide(game.viewFor(seat));
+      ).decide(game.viewFor(seat), partnerSignal: _signalsNow[partnerOf(seat)]);
       game.apply(action);
       log.add(actionToJson(action));
       _snapshot(frames, wait);
@@ -615,6 +683,8 @@ class GameSession {
       _revealClosed = true;
     } else if (t == 'bots-reveal') {
       _botsRevealed = true;
+    } else if (t == 'signal') {
+      (_signals[_roundKey] ??= {})[entry['s']! as int] = entry['k']! as String;
     } else if (t == 'suggest') {
       _suggest(entry['s']! as int, entry['a']! as String);
     } else if (entry['t'] == 'forfeit') {

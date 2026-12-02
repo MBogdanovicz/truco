@@ -357,6 +357,17 @@ class LocalGameController extends Notifier<GameTableModel?> {
   /// Doesn't show the cards: the next hand comes at once.
   void skipShow() => _reveal((s) => s.pass(humanSeat));
 
+  /// A signal to the partner (who plays before the person this round).
+  void signal(String kind) {
+    final s = _session;
+    if (s == null || !(state?.view.canSignal ?? false)) return;
+    try {
+      _play(s.signal(humanSeat, kind));
+    } on GameRuleError {
+      return;
+    }
+  }
+
   /// Advice to the partner who must answer the raise.
   void suggest(String answer) {
     final s = _session;

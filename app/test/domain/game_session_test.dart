@@ -255,4 +255,53 @@ void main() {
       expect(s.log.where((e) => e['t'] == 'suggest'), hasLength(1));
     });
   });
+
+  group('signals between partners', () {
+    test('the pé signals the partner before they play; only they see it', () {
+      final s = people();
+      // First round: the leader and the next seat are 0-1 places; the
+      // contra-pé and pé may signal while their partner hasn't played.
+      final lead = s.game.turn;
+      final pe = (lead + 3) % 4, contra = (lead + 2) % 4;
+      expect(s.viewFor(pe).canSignal, isTrue);
+      expect(s.viewFor(contra).canSignal, isTrue);
+      expect(s.viewFor(lead).canSignal, isFalse);
+      s.signal(contra, 'call');
+      expect(s.viewFor(lead).partnerSignal, 'call');
+      expect(s.viewFor(contra).mySignal, 'call');
+      expect(s.viewFor(pe).partnerSignal, isNull);
+      expect(s.viewFor((lead + 1) % 4).partnerSignal, isNull);
+      expect(() => s.signal(contra, 'help'), throwsA(isA<GameRuleError>()));
+      // Once the leader played, the contra-pé's chance is gone.
+      s.act(lead, PlayCard(lead, s.game.handOf(lead).first));
+      expect(s.viewFor(contra).canSignal, isFalse);
+      expect(s.viewFor(pe).canSignal, isTrue);
+      final again = people(log: s.log);
+      expect(again.viewFor(lead).partnerSignal, 'call');
+    });
+
+    test('a computer partner follows the signal', () {
+      // Person at 0 (pé when 1 leads... ), the bot at 2 plays after.
+      final s = GameSession(
+        rules: TrucoRules.paulista,
+        seed: 21,
+        firstDealer: 0, // seat 1 leads: 2 is second, 0 is the pé
+        bots: const [null, null, AiLevel.medium, AiLevel.medium],
+      );
+      expect(s.game.turn, 1);
+      expect(s.viewFor(0).canSignal, isTrue);
+      s.signal(0, 'help');
+      final hand2 = [...s.game.handOf(2)];
+      s.act(1, PlayCard(1, s.game.handOf(1).first));
+      final played = s.game.currentPlays.firstWhere((p) => p.seat == 2).card;
+      final strongest = hand2.reduce(
+        (a, b) =>
+            s.rules.strength(a, vira: s.game.vira) >=
+                s.rules.strength(b, vira: s.game.vira)
+            ? a
+            : b,
+      );
+      expect(played, strongest);
+    });
+  });
 }

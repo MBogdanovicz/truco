@@ -58,7 +58,12 @@ class TrucoBot {
   /// The player's temper: how often they call, bluff, run (see [Persona]).
   final BotStyle style;
 
-  GameAction decide(PlayerView v) {
+  String? _partnerSignal;
+
+  /// [partnerSignal]: what the partner signalled this round ("call": they
+  /// close it, play low; "help": play strong).
+  GameAction decide(PlayerView v, {String? partnerSignal}) {
+    _partnerSignal = partnerSignal;
     final legal = v.legalActions;
     if (legal.isEmpty) throw StateError('no legal action for ${v.seat}');
     if (v.iron) {
@@ -229,6 +234,17 @@ class TrucoBot {
       return PlayCard(v.seat, hand[_random.nextInt(hand.length)]);
     }
     Card card;
+    final signal = _partnerSignal;
+    if (signal != null && hand.length > 1 && level != AiLevel.easy) {
+      // The partner (contra-pé or pé) asked: "call" leaves the round to
+      // them (lowest card), "help" asks for the strongest.
+      final byStrength = [...hand]
+        ..sort((a, b) => v.strength(a).compareTo(v.strength(b)));
+      return PlayCard(
+        v.seat,
+        signal == 'help' ? byStrength.last : byStrength.first,
+      );
+    }
     if (level == AiLevel.hard && hand.length > 1) {
       card = _bestCardBySimulation(v);
     } else {

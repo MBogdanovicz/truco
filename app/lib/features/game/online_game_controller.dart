@@ -399,6 +399,15 @@ class OnlineGameController extends Notifier<OnlineGameState?> {
   Future<void> showCards() => _reveal('show');
   Future<void> skipShow() => _reveal('ready');
 
+  /// A signal to the partner (who plays before the person this round).
+  Future<void> signal(String kind) async {
+    if (!(tableModel?.view.canSignal ?? false)) return;
+    await _send((b, id) async {
+      final u = await b.act(id, {'t': 'signal', 'k': kind});
+      if (u != null && state?.roomId == id) _applyView(u.version, u.frames);
+    });
+  }
+
   /// Advice to the partner who must answer the raise.
   Future<void> suggest(String answer) async {
     if (!(tableModel?.view.canSuggest ?? false)) return;

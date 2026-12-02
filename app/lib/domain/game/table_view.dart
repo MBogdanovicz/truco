@@ -82,6 +82,9 @@ class TableView {
     this.revealing = false,
     this.canShow = false,
     this.canSuggest = false,
+    this.canSignal = false,
+    this.mySignal,
+    this.partnerSignal,
     this.speech = const {},
     this.toast,
     this.showLastRound = false,
@@ -137,6 +140,13 @@ class TableView {
   /// The partner of whoever answers a raise may suggest an answer (the
   /// decision stays with the player on turn).
   final bool canSuggest;
+
+  /// The contra-pé and the pé may signal the partner who plays before them
+  /// in the round: "call" (chamar o jogo: I've got it) or "help" (play a
+  /// strong card). Only the partner sees it.
+  final bool canSignal;
+  final String? mySignal;
+  final String? partnerSignal;
   final Map<int, String> speech;
   final String? toast;
   final bool showLastRound;
@@ -166,6 +176,7 @@ class TableView {
     bool? myTurn,
     bool? canShow,
     bool? canSuggest,
+    bool? canSignal,
     bool? canRaise,
     bool? canCover,
     bool? showLastRound,
@@ -200,6 +211,9 @@ class TableView {
     revealing: revealing,
     canShow: canShow ?? this.canShow,
     canSuggest: canSuggest ?? this.canSuggest,
+    canSignal: canSignal ?? this.canSignal,
+    mySignal: mySignal,
+    partnerSignal: partnerSignal,
     speech: speech,
     toast: toast,
     showLastRound: showLastRound ?? this.showLastRound,
@@ -219,6 +233,9 @@ class TableView {
     bool canShow = false,
     bool canSuggest = false,
     Map<int, String> suggestions = const {},
+    bool canSignal = false,
+    String? mySignal,
+    String? partnerSignal,
     DrawView? draw,
   }) {
     final v = g.viewFor(seat);
@@ -277,6 +294,9 @@ class TableView {
       revealing: revealing,
       canShow: canShow,
       canSuggest: canSuggest,
+      canSignal: canSignal,
+      mySignal: mySignal,
+      partnerSignal: partnerSignal,
       speech: Map.unmodifiable({...talk.speech, ...suggestions}),
       toast: talk.toastFor(team),
       showLastRound: talk.showLastRound,
@@ -325,6 +345,9 @@ class TableView {
     if (revealing) 'reveal': true,
     if (canShow) 'canShow': true,
     if (canSuggest) 'canSuggest': true,
+    if (canSignal) 'canSignal': true,
+    'mySignal': ?mySignal,
+    'partnerSignal': ?partnerSignal,
     if (speech.isNotEmpty)
       'speech': {for (final e in speech.entries) '${e.key}': e.value},
     if (toast != null) 'toast': toast,
@@ -389,6 +412,9 @@ class TableView {
       revealing: j['reveal'] == true,
       canShow: j['canShow'] == true,
       canSuggest: j['canSuggest'] == true,
+      canSignal: j['canSignal'] == true,
+      mySignal: j['mySignal'] as String?,
+      partnerSignal: j['partnerSignal'] as String?,
       speech: {
         for (final e in ((j['speech'] as Map?) ?? const {}).entries)
           int.parse(e.key as String): e.value as String,
