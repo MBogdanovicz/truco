@@ -230,6 +230,8 @@ class TrucoBot {
     ];
     final partner = partnerOf(v.seat);
     final partnerHand = v.partnerHand;
+    final seesPartner =
+        partnerHand != null && partnerHand.length == v.handCountOf(partner);
     // The hard bot reads a raise from the other team as a sign of strength
     // and gives more weight to deals where they hold good cards.
     final oppRaised =
@@ -262,14 +264,35 @@ class TrucoBot {
           }
         }
       }
+      final current = [
+        for (final p in v.currentPlays) (p.seat, v.strengthOf(p)),
+      ];
+      final roundWinners = [for (final r in v.rounds) r.winner];
+      final forced = firstCard == null ? null : (v.seat, v.strength(firstCard));
+      total += weight;
+      if (seesPartner) {
+        // Both hands of our team are known: play the rest out with every
+        // seat choosing its best card, instead of rules of thumb that can
+        // waste a manilha (keep the salmoura when the pé has espadilha).
+        wins +=
+            weight *
+            bestPlayValue(
+              hands: hands,
+              current: current,
+              turn: v.turn,
+              roundWinners: roundWinners,
+              team: v.team,
+              forcedFirst: forced,
+            );
+        continue;
+      }
       final w = simulateHand(
         hands: hands,
-        current: [for (final p in v.currentPlays) (p.seat, v.strengthOf(p))],
+        current: current,
         turn: v.turn,
-        roundWinners: [for (final r in v.rounds) r.winner],
-        forcedFirst: firstCard == null ? null : (v.seat, v.strength(firstCard)),
+        roundWinners: roundWinners,
+        forcedFirst: forced,
       );
-      total += weight;
       if (w == v.team) {
         wins += weight;
       } else if (w == null) {
@@ -278,6 +301,70 @@ class TrucoBot {
     }
     return wins / total;
   }
+}
+
+/// The value of the rest of a hand for [team] (1 won, 0.5 every round
+/// tied, 0 lost) when every seat sees every card and plays its best:
+/// [team] maximizes, the other team minimizes. Hands hold card strengths;
+/// [forcedFirst] is the card the seat on turn must play first.
+double bestPlayValue({
+  required List<List<int>> hands,
+  required List<(int, int)> current,
+  required int turn,
+  required List<Team?> roundWinners,
+  required Team team,
+  (int, int)? forcedFirst,
+}) {
+  double solve(List<(int, int)> plays, int seat, List<Team?> winners) {
+    final outcome = handOutcomeOf(winners);
+    if (outcome != null) {
+      return outcome.winner == null
+          ? 0.5
+          : outcome.winner == team
+          ? 1
+          : 0;
+    }
+    if (plays.length == 4) {
+      var best = -2;
+      for (final p in plays) {
+        best = max(best, p.$2);
+      }
+      final top = plays.where((p) => p.$2 == best).toList();
+      final teams = top.map((p) => teamOfSeat(p.$1)).toSet();
+      return solve(const [], top.first.$1, [
+        ...winners,
+        teams.length == 1 ? teams.single : null,
+      ]);
+    }
+    final hand = hands[seat];
+    if (hand.isEmpty) return 0.5;
+    final ours = teamOfSeat(seat) == team;
+    double? result;
+    final tried = <int>{};
+    for (var i = 0; i < hand.length; i++) {
+      final card = hand[i];
+      // Equal strengths play the same; one is enough.
+      if (!tried.add(card)) continue;
+      if (forcedFirst != null &&
+          plays.length == current.length &&
+          winners.length == roundWinners.length &&
+          seat == forcedFirst.$1 &&
+          card != forcedFirst.$2) {
+        continue;
+      }
+      hand.removeAt(i);
+      final value = solve([...plays, (seat, card)], nextSeat(seat), winners);
+      hand.insert(i, card);
+      if (result == null || (ours ? value > result : value < result)) {
+        result = value;
+      }
+      // Can't do better than winning (or worse than losing).
+      if (ours ? result == 1 : result == 0) break;
+    }
+    return result ?? 0.5;
+  }
+
+  return solve(current, turn, roundWinners);
 }
 
 /// Plays out the rest of a hand with [heuristicPick] for every seat and
