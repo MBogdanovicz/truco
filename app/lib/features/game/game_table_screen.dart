@@ -48,9 +48,10 @@ class GameTableScreen extends ConsumerWidget {
         ),
       );
     }
+    final tournament = ctrl.inAiTournament;
     void leave() {
       ctrl.quit();
-      context.go('/');
+      context.go(tournament ? '/jogo/torneio-ia' : '/');
     }
 
     Future<void> confirmLeave() async {
@@ -75,10 +76,16 @@ class GameTableScreen extends ConsumerWidget {
           onDismissTip: ctrl.dismissTip,
           showCards: ctrl.showCards,
           skipShow: ctrl.skipShow,
-          onRematch: () async {
-            await Ads.beforeGame(ref);
-            ctrl.rematch();
-          },
+          onRematch: tournament
+              ? null
+              : () async {
+                  await Ads.beforeGame(ref);
+                  ctrl.rematch();
+                },
+          gameOverExtra: tournament
+              ? 'O resultado já está no torneio. Toque em Sair para voltar '
+                    'à chave.'
+              : null,
           onMark: () => _mark(context, ctrl),
         ),
       ),

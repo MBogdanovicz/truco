@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ai_tournament_repository.dart';
 import '../../data/hand_history.dart';
 import '../../data/training_exams.dart';
 import '../../domain/game/ai.dart';
@@ -29,6 +30,8 @@ class LocalGameSetup {
     this.coach = false,
     this.drawDealer = false,
     this.exam,
+    this.people,
+    this.aiTournamentMatch,
   });
 
   final TrucoRules rules;
@@ -44,6 +47,14 @@ class LocalGameSetup {
 
   /// The Treinar exam of this level: winning the game passes it.
   final TrainingLevel? exam;
+
+  /// Who sits at the table, when chosen (a tournament against the
+  /// computer); otherwise drawn by level.
+  final ({Persona partner, Persona right, Persona left})? people;
+
+  /// This game is that match of the tournament against the computer: its
+  /// result goes there, and there is no rematch.
+  final int? aiTournamentMatch;
 }
 
 /// The human always sits at seat 0 (bottom); 1 is on the right, 2 (partner)
@@ -75,6 +86,9 @@ class LocalGameController extends Notifier<GameTableModel?> {
 
   /// The computer players at the table, by seat (null for the person).
   List<Persona?> _people = const [null, null, null, null];
+
+  /// This game is a match of the tournament against the computer.
+  bool get inAiTournament => _setup?.aiTournamentMatch != null;
 
   /// How [seat] plays, e.g. "passa facão demais".
   String? styleOf(int seat) => _people[seat]?.blurb;
@@ -239,9 +253,9 @@ class LocalGameController extends Notifier<GameTableModel?> {
       firstDealer: dealer ?? _random.nextInt(4),
       bots: [
         null,
-        setup.opponentLevel,
-        setup.partnerLevel,
-        setup.opponentLevel,
+        _people[1]?.level ?? setup.opponentLevel,
+        _people[2]?.level ?? setup.partnerLevel,
+        _people[3]?.level ?? setup.opponentLevel,
       ],
       random: _random,
       styles: [for (final p in _people) p?.style ?? BotStyle.neutral],
@@ -398,6 +412,19 @@ class LocalGameController extends Notifier<GameTableModel?> {
                 '${exam.lower}.';
       if (exam != null && view.winner == teamOfSeat(humanSeat)) {
         ref.read(trainingExamsProvider.notifier).pass(exam);
+      }
+      final match = _setup?.aiTournamentMatch;
+      if (match != null) {
+        _record();
+        final us = teamOfSeat(humanSeat);
+        ref
+            .read(aiTournamentProvider.notifier)
+            .recordMine(
+              match,
+              view.scores[us] ?? 0,
+              view.scores[us.other] ?? 0,
+              gameId: _saved?.id,
+            );
       }
     } else if (view.phase != GamePhase.gameOver) {
       _examResult = null;

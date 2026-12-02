@@ -142,5 +142,7 @@ const releaseNotes = <ReleaseNote>[
         'jeito de jogar. Toque no nome na mesa para ver o estilo.',
     'Entrar com passkey: crie uma em Configurações e entre com a digital, '
         'sem esperar o código por e-mail.',
+    'Novo: torneio contra o computador. Escolha o parceiro e enfrente as '
+        'duplas do computador em mata-mata ou todos contra todos.',
   ]),
 ];

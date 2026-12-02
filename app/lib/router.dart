@@ -7,6 +7,7 @@ import 'domain/game/rules.dart';
 import 'features/achievements/achievements_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/onboarding_screen.dart';
+import 'features/game/ai_tournament_screen.dart';
 import 'features/game/game_setup_screen.dart';
 import 'features/game/game_table_screen.dart';
 import 'features/game/online_game_screen.dart';
@@ -157,6 +158,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'maos',
                 builder: (_, _) => const SavedHandsScreen(),
+              ),
+              GoRoute(
+                path: 'torneio-ia',
+                builder: (_, _) => const AiTournamentScreen(),
               ),
               GoRoute(
                 path: 'regras',

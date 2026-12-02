@@ -148,6 +148,13 @@ class HomeScreen extends ConsumerWidget {
             onTap: () => context.push('/jogo/treinar'),
           ),
           _MenuItem(
+            icon: AppIcon.trophy,
+            color: AppColors.gold,
+            title: 'Torneio contra o computador',
+            subtitle: 'Você e um parceiro contra as duplas do computador.',
+            onTap: () => context.push('/jogo/torneio-ia'),
+          ),
+          _MenuItem(
             icon: AppIcon.history,
             color: Colors.blueGrey,
             title: 'Mãos salvas',
