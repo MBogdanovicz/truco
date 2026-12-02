@@ -127,4 +127,30 @@ const releaseNotes = <ReleaseNote>[
         'conquista de formado.',
     'Jogar online: ao vivo e partida lenta na mesma seção.',
   ]),
+  ReleaseNote(12, [
+    'Truco como no regulamento: quem responde é o jogador da vez (o próximo '
+        'a jogar). O parceiro pode dar a opinião (Joga, Corre ou Seis), mas '
+        'não decide por ele. O computador parceiro também opina.',
+    'Sinais: o pé e o contra-pé podem chamar o jogo (as cartas são puxadas '
+        'de leve) ou pedir "por favor, me ajuda!" ao parceiro, à vista de todos.',
+    'O professor e o computador difícil calculam melhor quando veem as '
+        'cartas do parceiro.',
+    'Fim de jogo: uma pausa antes da revanche, para ver a última carta.',
+    'Tentos em vez de pontos em todo o app.',
+    'O computador truca antes de matar a carta, como na mesa, e não na '
+        'hora de tornar.',
+    'Novo: Mãos salvas. As partidas contra o computador ficam guardadas, '
+        'dá para marcar uma mão na mesa (🔖) e rever jogada a jogada. Vale '
+        'também para as partidas online e de torneio, e dá para mandar o '
+        'link de uma mão para os amigos.',
+    'Novos adversários: três jogadores em cada nível, cada um com seu '
+        'jeito de jogar. Toque no nome na mesa para ver o estilo.',
+    'Entrar com passkey: crie uma em Configurações e entre com a digital, '
+        'sem esperar o código por e-mail.',
+    'Novo: torneio contra o computador. Escolha o parceiro e enfrente as '
+        'duplas do computador em mata-mata ou todos contra todos.',
+    'Regra do regulamento: mão com truco que embucha nas três rodadas vai '
+        'para quem trucou no escuro (quem trucou vendo carta perde). Na mão '
+        'de onze toda embuchada, leva quem não está com 11.',
+  ]),
 ];

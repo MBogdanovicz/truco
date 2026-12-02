@@ -9,7 +9,8 @@
 // which the app follows over Realtime.
 //
 // Actions: create, join, sit, options, start (also rematch), act ({roomId,
-// move: {t, c?, x?, i?}}), timeout, leave, watch (tournament spectators); tournaments (tournament.ts):
+// move: {t, c?, x?, i?}}), timeout, leave, watch (tournament spectators),
+// history (the finished hands, for "Mãos salvas"); tournaments (tournament.ts):
 // tournament.create, tournament.register, tournament.pairCode,
 // tournament.unregister,
 // tournament.start, tournament.cancel, tournament.call.
@@ -76,6 +77,8 @@ Deno.serve(async (req) => {
         return reply(200, await game.leave(body));
       case "watch":
         return reply(200, await game.watch(body));
+      case "history":
+        return reply(200, await game.history(body));
       case "tournament.create":
         return reply(200, await tournaments.create(body));
       case "tournament.register":

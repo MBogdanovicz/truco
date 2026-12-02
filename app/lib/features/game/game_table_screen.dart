@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/ads.dart';
+import '../../data/hand_history.dart';
 import '../../domain/game/truco_game.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import 'dealer_draw.dart';
 import 'game_table.dart';
 import 'local_game_controller.dart';
+import 'mark_hand.dart';
 
 /// The card table for a game against the computer.
 class GameTableScreen extends ConsumerWidget {
@@ -16,6 +18,8 @@ class GameTableScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(localGameControllerProvider);
+    // The 🔖 lights up when the current hand is marked.
+    ref.watch(handHistoryProvider);
     final ctrl = ref.read(localGameControllerProvider.notifier);
     final draw = ref.watch(dealerDrawProvider);
     if (draw != null) {
@@ -48,9 +52,10 @@ class GameTableScreen extends ConsumerWidget {
         ),
       );
     }
+    final tournament = ctrl.inAiTournament;
     void leave() {
       ctrl.quit();
-      context.go('/');
+      context.go(tournament ? '/jogo/torneio-ia' : '/');
     }
 
     Future<void> confirmLeave() async {
@@ -75,12 +80,34 @@ class GameTableScreen extends ConsumerWidget {
           onDismissTip: ctrl.dismissTip,
           showCards: ctrl.showCards,
           skipShow: ctrl.skipShow,
-          onRematch: () async {
-            await Ads.beforeGame(ref);
-            ctrl.rematch();
-          },
+          suggest: ctrl.suggest,
+          signal: ctrl.signal,
+          onRematch: tournament
+              ? null
+              : () async {
+                  await Ads.beforeGame(ref);
+                  ctrl.rematch();
+                },
+          gameOverExtra: tournament
+              ? 'O resultado já está no torneio. Toque em Sair para voltar '
+                    'à chave.'
+              : null,
+          onMark: () => _toggleMark(context, ctrl),
+          marked: ctrl.currentHandMarked,
         ),
       ),
     );
   }
+}
+
+Future<void> _toggleMark(BuildContext context, LocalGameController ctrl) async {
+  final hand = ctrl.currentHand;
+  if (hand == null) return;
+  await toggleMarkWithNote(
+    context,
+    hand: hand,
+    marked: ctrl.currentHandMarked,
+    unmark: ctrl.toggleMark,
+    mark: ctrl.markHand,
+  );
 }

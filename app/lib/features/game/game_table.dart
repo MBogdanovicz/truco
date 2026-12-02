@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/game_prefs.dart';
 import '../../domain/game/cards.dart' as deck;
 import '../../domain/game/coach.dart';
+import '../../domain/game/personas.dart';
 import '../../domain/game/table_view.dart';
 import '../../domain/game/truco_game.dart';
 import '../../domain/scorekeeper/team.dart';
@@ -30,9 +31,14 @@ class GameTableModel {
     this.hint,
     this.coachSummary,
     this.spectator = false,
+    this.personas = false,
   });
 
   final TableView view;
+
+  /// The computer players are [Persona]s: touching a name tells how they
+  /// play.
+  final bool personas;
 
   /// Someone watching (a tournament match): the end names the winners.
   final bool spectator;
@@ -71,6 +77,8 @@ class GameTableModel {
     status: status,
     secondsLeft: secondsLeft,
     coachSummary: coachSummary,
+    spectator: spectator,
+    personas: personas,
   );
 }
 
@@ -89,8 +97,12 @@ class GameTableActions {
     this.onDismissTip,
     this.onShowCode,
     this.onInfo,
+    this.onMark,
+    this.marked = false,
     this.showCards,
     this.skipShow,
+    this.suggest,
+    this.signal,
   });
 
   final void Function(deck.Card card, {bool covered}) playCard;
@@ -116,9 +128,22 @@ class GameTableActions {
   /// "Treinar": reopens the situation (or the answer) popup.
   final VoidCallback? onInfo;
 
+  /// "Marcar mão": keeps this hand for review in "Mãos salvas" (or lets it
+  /// go, when [marked]).
+  final VoidCallback? onMark;
+  final bool marked;
+
   /// "Mostrar cartas" after a hand worth 3+, and passing on it.
   final VoidCallback? showCards;
   final VoidCallback? skipShow;
+
+  /// Advice to the partner who must answer a raise ("accept", "fold" or
+  /// "raise"); the partner decides.
+  final void Function(String answer)? suggest;
+
+  /// A signal to the partner who plays before the viewer in the round:
+  /// "call" (chamar o jogo) or "help".
+  final void Function(String kind)? signal;
 }
 
 /// The card table: the viewer at the bottom, partner on top, opponents at
@@ -148,16 +173,41 @@ class _GameTableState extends State<GameTable> {
   int _shouts = 0;
   int _shoutsHand = 0;
 
+  /// The end-of-game panel waits a moment, so the last card can be seen.
+  bool _endReady = false;
+  Timer? _endTimer;
+  static const _endDelay = Duration(milliseconds: 2500);
+
   @override
   void initState() {
     super.initState();
     _checkShout();
+    // Opened on a finished game: nothing to wait for.
+    _endReady = v.phase == GamePhase.gameOver;
   }
 
   @override
   void didUpdateWidget(GameTable old) {
     super.didUpdateWidget(old);
     _checkShout();
+    final over = v.phase == GamePhase.gameOver;
+    final wasOver = old.model.view.phase == GamePhase.gameOver;
+    if (over && !wasOver) {
+      _endReady = false;
+      _endTimer?.cancel();
+      _endTimer = Timer(_endDelay, () {
+        if (mounted) setState(() => _endReady = true);
+      });
+    } else if (!over) {
+      _endTimer?.cancel();
+      _endReady = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _endTimer?.cancel();
+    super.dispose();
   }
 
   /// Sometimes shouts when someone calls truco or raises: at tense
@@ -225,6 +275,8 @@ class _GameTableState extends State<GameTable> {
                       onBack: a.onLeave,
                       onShowCode: a.onShowCode,
                       onInfo: a.onInfo,
+                      onMark: a.onMark,
+                      marked: a.marked,
                     ),
                     Expanded(child: _table()),
                     if (m.tip != null) _tip(m.tip!),
@@ -424,7 +476,8 @@ class _GameTableState extends State<GameTable> {
                   ),
                 ),
               ),
-            if (v.phase == GamePhase.gameOver && !m.busy) _gameOver(),
+            if (v.phase == GamePhase.gameOver && !m.busy && _endReady)
+              _gameOver(),
           ],
         );
       },
@@ -561,11 +614,9 @@ class _GameTableState extends State<GameTable> {
         final p = v.pending!;
         final asked = v.rules.stakes[p.toLevel];
         if (mine) {
-          final refused = p.refusedBy;
           prompt =
               '${m.names[p.seat]} pediu '
-              '${v.rules.raiseName(p.toLevel - 1).toLowerCase()} (vale $asked)'
-              '${refused == null ? '' : '. ${m.names[refused]} quer correr: você decide'}';
+              '${v.rules.raiseName(p.toLevel - 1).toLowerCase()} (vale $asked)';
           buttons.addAll([
             _ActionButton('Aceitar', AppColors.gold, a.accept),
             _ActionButton('Correr', Colors.white24, a.fold),
@@ -577,14 +628,28 @@ class _GameTableState extends State<GameTable> {
               ),
           ]);
         } else if (!m.busy) {
-          final refused = p.refusedBy;
-          prompt = refused == v.me
-              ? 'Você quer correr. Esperando a decisão do parceiro…'
-              : refused != null && teamOfSeat(refused) == v.team
-              ? '${m.names[refused]} quer correr. Esperando…'
-              : refused != null
-              ? '${m.names[refused]} quer correr. O parceiro decide…'
+          // Only the player on turn answers (never the partner for them).
+          final answerer = teamOfSeat(v.turn) != p.team
+              ? v.turn
+              : nextSeat(v.turn);
+          final ours = answerer != v.me && teamOfSeat(answerer) == v.team;
+          prompt = ours
+              ? '${m.names[answerer]} decide. Sua sugestão:'
               : 'Esperando a resposta…';
+          if (ours && v.canSuggest && a.suggest != null) {
+            buttons.addAll([
+              _ActionButton('Joga', AppColors.gold, () => a.suggest!('accept')),
+              _ActionButton('Corre', Colors.white24, () => a.suggest!('fold')),
+              if (p.toLevel + 1 < v.rules.stakes.length)
+                _ActionButton(
+                  '${v.rules.raiseName(p.toLevel)}!',
+                  AppColors.red,
+                  () => a.suggest!('raise'),
+                ),
+            ]);
+          } else if (ours) {
+            prompt = '${m.names[answerer]} decide…';
+          }
         }
       case GamePhase.playing:
         if (mine) {
@@ -607,6 +672,24 @@ class _GameTableState extends State<GameTable> {
             );
           }
           prompt = v.iron ? 'Sua vez: escolha uma carta às cegas.' : 'Sua vez.';
+          if (v.partnerSignal == 'call') {
+            prompt = '$prompt ${m.names[partnerOf(v.me)]} chamou o jogo.';
+          }
+        } else if (v.canSignal && a.signal != null && !m.busy) {
+          prompt = 'Sinal para ${m.names[partnerOf(v.me)]}:';
+          buttons.addAll([
+            _ActionButton(
+              'Chamar o jogo',
+              Colors.white24,
+              () => a.signal!('call'),
+            ),
+            _ActionButton('Me ajuda', Colors.white24, () => a.signal!('help')),
+          ]);
+        } else if (v.mySignal != null && !m.busy) {
+          // The viewer's own cards don't move: a word says what they did.
+          prompt = v.mySignal == 'call'
+              ? 'Você chamou o jogo.'
+              : 'Você pediu ajuda ao parceiro.';
         }
       case GamePhase.handOver:
         if (v.canShow && !m.busy) {
@@ -781,12 +864,16 @@ class _TopBar extends StatelessWidget {
     required this.onBack,
     this.onShowCode,
     this.onInfo,
+    this.onMark,
+    this.marked = false,
   });
 
   final TableView view;
   final VoidCallback onBack;
   final VoidCallback? onShowCode;
   final VoidCallback? onInfo;
+  final VoidCallback? onMark;
+  final bool marked;
 
   @override
   Widget build(BuildContext context) {
@@ -820,6 +907,16 @@ class _TopBar extends StatelessWidget {
               onPressed: onShowCode,
               icon: const Icon(Icons.tag, color: Colors.white),
               tooltip: 'Código da sala',
+            ),
+          if (onMark != null)
+            IconButton(
+              key: const ValueKey('mark-hand'),
+              onPressed: onMark,
+              icon: Icon(
+                marked ? Icons.bookmark : Icons.bookmark_add_outlined,
+                color: marked ? AppColors.gold : Colors.white,
+              ),
+              tooltip: marked ? 'Desmarcar a mão' : 'Marcar a mão',
             ),
           if (onInfo != null)
             IconButton(
@@ -906,7 +1003,8 @@ class _SeatBadge extends StatelessWidget {
         (shown.isNotEmpty &&
             (v.partnerShownForRaise || v.phase == GamePhase.decision));
     final hidden = max(0, v.handCounts[seat] - shown.length);
-    final name = Container(
+    final persona = model.personas ? personaNamed(model.names[seat]) : null;
+    final badge = Container(
       padding: const EdgeInsets.fromLTRB(10, 3, 4, 3),
       decoration: BoxDecoration(
         color: active ? AppColors.gold : Colors.black38,
@@ -950,7 +1048,22 @@ class _SeatBadge extends StatelessWidget {
         ],
       ),
     );
-    final bubble = said == null
+    final name = persona == null
+        ? badge
+        : GestureDetector(
+            key: ValueKey('persona-$seat'),
+            onTap: () => showAppToast(
+              context,
+              '${persona.name} (${persona.level.label.toLowerCase()}): '
+              '${persona.blurb}.',
+            ),
+            child: badge,
+          );
+    // A signal, seen by everyone as at a real table: "help" in words,
+    // "call" as the cards being pulled in.
+    final signal = position == 0 ? null : v.signals[seat];
+    final text = signal == 'help' ? 'Por favor, me ajuda! 🙏' : said;
+    final bubble = text == null
         ? null
         : Container(
             margin: const EdgeInsets.symmetric(vertical: 4),
@@ -960,40 +1073,52 @@ class _SeatBadge extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              said,
+              text,
               style: const TextStyle(
                 color: Colors.black,
                 fontWeight: FontWeight.w800,
               ),
             ),
           );
+    Widget cards = Row(
+      key: ValueKey('hand-$seat'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final c in shown)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: PlayingCardView(
+              key: ValueKey('shown-${c.id}'),
+              card: c,
+              width: big ? revealWidth : backWidth,
+              manilha: v.rules.isManilha(c, vira: v.vira),
+            ),
+          ),
+        for (var i = 0; i < hidden; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: CardBack(width: backWidth),
+          ),
+      ],
+    );
+    if (signal == 'call') {
+      cards = _PulledCards(
+        key: ValueKey('call-${v.handNumber}-${v.rounds.length}'),
+        // Toward the player: up across the table, out to the sides.
+        toward: switch (position) {
+          1 => const Offset(1, 0),
+          3 => const Offset(-1, 0),
+          _ => const Offset(0, -1),
+        },
+        child: cards,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.all(6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (position != 0)
-            Row(
-              key: ValueKey('hand-$seat'),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final c in shown)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: PlayingCardView(
-                      key: ValueKey('shown-${c.id}'),
-                      card: c,
-                      width: big ? revealWidth : backWidth,
-                      manilha: v.rules.isManilha(c, vira: v.vira),
-                    ),
-                  ),
-                for (var i = 0; i < hidden; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: CardBack(width: backWidth),
-                  ),
-              ],
-            ),
+          if (position != 0) cards,
           const SizedBox(height: 4),
           name,
           ?bubble,
@@ -1001,6 +1126,55 @@ class _SeatBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Chamar o jogo": the partner pulls their cards in, twice, subtly.
+class _PulledCards extends StatefulWidget {
+  const _PulledCards({super.key, required this.child, required this.toward});
+
+  final Widget child;
+  final Offset toward;
+
+  @override
+  State<_PulledCards> createState() => _PulledCardsState();
+}
+
+class _PulledCardsState extends State<_PulledCards>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _pull();
+  }
+
+  Future<void> _pull() async {
+    for (var i = 0; i < 2 && mounted; i++) {
+      await _c.forward(from: 0);
+      if (!mounted) return;
+      await _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (context, child) => Transform.translate(
+      offset: widget.toward * (7 * Curves.easeOut.transform(_c.value)),
+      child: Transform.scale(scale: 1 - 0.04 * _c.value, child: child),
+    ),
+    child: widget.child,
+  );
 }
 
 /// The middle of the table, as in a real game: the vira face up with the

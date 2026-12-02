@@ -22,6 +22,10 @@ abstract final class Env {
     defaultValue: '0x4AAAAAAF7KaZifE1YxSGM-',
   );
 
+  /// The beta (Truco β, the /beta/ site) or a local build: Marcelo's test
+  /// tools show up, such as signing in with a password.
+  static bool get isBeta => commit == 'dev' || commit.startsWith('beta');
+
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
 

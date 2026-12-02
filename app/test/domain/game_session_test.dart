@@ -136,15 +136,13 @@ void main() {
   });
 
   group('showing the cards after a hand worth 3+', () {
-    /// Truco at once, and the other team runs (both of them).
+    /// Truco at once, and the other team runs.
     GameSession trucoHand() {
       final s = people();
       final caller = s.waitingFor!;
       s.act(caller, Raise(caller));
       final answer = s.waitingFor!;
       s.act(answer, Fold(answer));
-      final last = s.waitingFor!;
-      s.act(last, Fold(last));
       return s;
     }
 
@@ -204,6 +202,109 @@ void main() {
         s.act(seat, s.game.legalActions(seat).whereType<PlayCard>().first);
       }
       expect(s.game.handNumber, 2);
+    });
+  });
+
+  group("the partner's advice on a raise", () {
+    test('a person suggests; the player on turn decides; replays agree', () {
+      final s = people();
+      final caller = s.waitingFor!;
+      s.act(caller, Raise(caller));
+      final answerer = s.game.responder!;
+      final partner = partnerOf(answerer);
+      expect(s.viewFor(partner).canSuggest, isTrue);
+      expect(s.viewFor(answerer).canSuggest, isFalse);
+      expect(s.viewFor(caller).canSuggest, isFalse);
+      // Advice only: the partner can't answer.
+      expect(
+        () => s.act(partner, Accept(partner)),
+        throwsA(isA<GameRuleError>()),
+      );
+      final frames = s.suggest(partner, 'fold');
+      expect(frames[answerer]!.last.speech[partner], 'Corre!');
+      expect(s.viewFor(partner).canSuggest, isFalse);
+      expect(() => s.suggest(partner, 'accept'), throwsA(isA<GameRuleError>()));
+      final again = people(log: s.log);
+      expect(again.viewFor(answerer).speech[partner], 'Corre!');
+      s.act(answerer, Accept(answerer));
+      expect(s.viewFor(partner).canSuggest, isFalse);
+    });
+
+    test('a computer partner says what it would do', () {
+      // People at 0 and 3: when 3 calls truco, 0 answers and the computer
+      // at 2 gives its advice.
+      final s = GameSession(
+        rules: TrucoRules.paulista,
+        seed: 5,
+        firstDealer: 3,
+        bots: const [null, AiLevel.hard, AiLevel.hard, null],
+      );
+      s.advance();
+      var guard = 0;
+      while (guard++ < 200 && s.game.phase != GamePhase.raisePending) {
+        final w = s.waitingFor!;
+        if (w == 3 && s.game.canRaise(3)) {
+          s.act(3, const Raise(3));
+          break;
+        }
+        s.act(w, s.game.legalActions(w).whereType<PlayCard>().first);
+      }
+      expect(s.game.phase, GamePhase.raisePending);
+      expect(s.game.responder, 0);
+      expect(['Joga!', 'Corre!', 'Seis!'], contains(s.viewFor(0).speech[2]));
+      expect(s.log.where((e) => e['t'] == 'suggest'), hasLength(1));
+    });
+  });
+
+  group('signals between partners', () {
+    test('the pé signals the partner before they play; the table sees it', () {
+      final s = people();
+      // First round: the leader and the next seat are 0-1 places; the
+      // contra-pé and pé may signal while their partner hasn't played.
+      final lead = s.game.turn;
+      final pe = (lead + 3) % 4, contra = (lead + 2) % 4;
+      expect(s.viewFor(pe).canSignal, isTrue);
+      expect(s.viewFor(contra).canSignal, isTrue);
+      expect(s.viewFor(lead).canSignal, isFalse);
+      s.signal(contra, 'call');
+      expect(s.viewFor(lead).partnerSignal, 'call');
+      expect(s.viewFor(contra).mySignal, 'call');
+      expect(s.viewFor(pe).partnerSignal, isNull);
+      // Everyone at the table sees it, as at a real one.
+      for (var x = 0; x < 4; x++) {
+        expect(s.viewFor(x).signals[contra], 'call');
+      }
+      expect(() => s.signal(contra, 'help'), throwsA(isA<GameRuleError>()));
+      // Once the leader played, the contra-pé's chance is gone.
+      s.act(lead, PlayCard(lead, s.game.handOf(lead).first));
+      expect(s.viewFor(contra).canSignal, isFalse);
+      expect(s.viewFor(pe).canSignal, isTrue);
+      final again = people(log: s.log);
+      expect(again.viewFor(lead).partnerSignal, 'call');
+    });
+
+    test('a computer partner follows the signal', () {
+      // Person at 0 (pé when 1 leads... ), the bot at 2 plays after.
+      final s = GameSession(
+        rules: TrucoRules.paulista,
+        seed: 21,
+        firstDealer: 0, // seat 1 leads: 2 is second, 0 is the pé
+        bots: const [null, null, AiLevel.medium, AiLevel.medium],
+      );
+      expect(s.game.turn, 1);
+      expect(s.viewFor(0).canSignal, isTrue);
+      s.signal(0, 'help');
+      final hand2 = [...s.game.handOf(2)];
+      s.act(1, PlayCard(1, s.game.handOf(1).first));
+      final played = s.game.currentPlays.firstWhere((p) => p.seat == 2).card;
+      final strongest = hand2.reduce(
+        (a, b) =>
+            s.rules.strength(a, vira: s.game.vira) >=
+                s.rules.strength(b, vira: s.game.vira)
+            ? a
+            : b,
+      );
+      expect(played, strongest);
     });
   });
 }

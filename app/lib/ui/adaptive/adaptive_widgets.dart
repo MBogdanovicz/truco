@@ -335,10 +335,14 @@ class AppTextField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.none,
     this.inputFormatters,
     this.autofillHints,
+    this.obscureText = false,
   });
 
   final TextEditingController controller;
   final String label;
+
+  /// For passwords.
+  final bool obscureText;
   final TextInputType? keyboardType;
   final bool autofocus;
   final int? maxLength;
@@ -360,6 +364,7 @@ class AppTextField extends StatelessWidget {
         textCapitalization: textCapitalization,
         inputFormatters: inputFormatters,
         autofillHints: autofillHints,
+        obscureText: obscureText,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: CupertinoColors.tertiarySystemFill.resolveFrom(context),
@@ -381,6 +386,7 @@ class AppTextField extends StatelessWidget {
       textCapitalization: textCapitalization,
       inputFormatters: inputFormatters,
       autofillHints: autofillHints,
+      obscureText: obscureText,
     );
   }
 }

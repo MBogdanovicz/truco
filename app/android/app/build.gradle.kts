@@ -103,4 +103,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Google Play Games: PlayGamesSdk.initialize in MainActivity.
     implementation("com.google.android.gms:play-services-games-v2:21.0.0")
+    // Passkeys (Credential Manager), for signing in without the e-mail code.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

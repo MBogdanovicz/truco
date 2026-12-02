@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Truco! · Mão compartilhada</title>
+<!-- A shared hand: forwards to the PWA's replayer. The beta site lives
+     under /beta/. -->
+<script>
+  var params = new URLSearchParams(location.search);
+  var id = params.get('id') || '';
+  var base = location.pathname.replace(/mao\/?(index\.html)?$/, '');
+  location.replace(base + '#/mao' + (id ? '?id=' + encodeURIComponent(id) : ''));
+</script>
+</head>
+<body></body>
+</html>

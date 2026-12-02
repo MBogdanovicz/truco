@@ -144,9 +144,9 @@ class _LeaderboardViewState extends ConsumerState<LeaderboardView> {
         final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.medium;
         return AppSection(
           footer: wide
-              ? 'J jogos · V vitórias · D derrotas · SP saldo médio de pontos por jogo · '
+              ? 'J jogos · V vitórias · D derrotas · SP saldo médio de tentos por jogo · '
                     '% aproveitamento · 12x0 aplicados/tomados'
-              : 'J jogos · V vitórias · D derrotas · SP saldo médio de pontos por jogo',
+              : 'J jogos · V vitórias · D derrotas · SP saldo médio de tentos por jogo',
           children: [
             _TableRow.header(wide: wide),
             for (var i = 0; i < list.length; i++)
@@ -341,7 +341,7 @@ Future<void> showEloHelp(BuildContext context) => showAppDialog<void>(
       'a pontuação dizer muito.\n\n'
       'As duplas têm um Elo próprio, que conta só as partidas em que os dois '
       'jogaram juntos. O ranking do grupo conta só as partidas daquele grupo.\n\n'
-      '12 x 0: pela tradição, quem perde sem marcar nenhum ponto passa por '
+      '12 x 0: pela tradição, quem perde sem marcar nenhum tento passa por '
       'baixo da mesa. O ranking mostra quantos 12 x 0 cada um aplicou e tomou.',
     ),
   ),

@@ -66,10 +66,13 @@ void main() {
       g.apply(const Raise(0));
       expect(g.phase, GamePhase.raisePending);
       expect(g.legalActions(2), isEmpty); // own team can't answer
+      expect(g.legalActions(3), isEmpty); // only the next to play answers
       g.apply(const Raise(1)); // seis: accepts truco (3) and raises
       expect(g.stakeLevel, 1);
-      g.apply(const Fold(2));
-      g.apply(const Fold(0)); // the partner runs too
+      // The seis comes back to the player on turn, not to the partner.
+      expect(g.responder, 0);
+      expect(g.legalActions(2), isEmpty);
+      g.apply(const Fold(0));
       expect(g.scores[Team.b], 3);
       expect(g.phase, GamePhase.handOver);
     });
@@ -77,31 +80,27 @@ void main() {
     test('accepted truco is worth 3 and the same team cannot raise again', () {
       final g = TrucoGame(rules: TrucoRules.paulista, seed: 2, firstDealer: 3);
       g.apply(const Raise(0));
-      g.apply(const Accept(3));
+      g.apply(const Accept(1));
       expect(g.handValue, 3);
       expect(g.canRaise(0), isFalse);
       g.apply(PlayCard(0, g.handOf(0).first));
       expect(g.canRaise(1), isTrue);
     });
 
-    test('the first to answer runs: the partner decides', () {
+    test('only the next to play answers; running ends the hand', () {
       final g = TrucoGame(rules: TrucoRules.paulista, seed: 3, firstDealer: 3);
       g.apply(const Raise(0));
+      expect(g.responder, 1);
+      expect(g.legalActions(3), isEmpty);
       g.apply(const Fold(1));
-      expect(g.phase, GamePhase.raisePending);
-      expect(g.pending!.refusedBy, 1);
-      expect(g.legalActions(1), isEmpty);
-      expect(g.responder, 3);
-      g.apply(const Accept(3));
-      expect(g.handValue, 3);
-      expect(g.phase, GamePhase.playing);
+      expect(g.phase, GamePhase.handOver);
+      expect(g.scores[Team.a], 1);
     });
 
     test('running from a truco gives the base value', () {
       final g = TrucoGame(rules: TrucoRules.paulista, seed: 3, firstDealer: 3);
       g.apply(const Raise(0));
       g.apply(const Fold(1));
-      g.apply(const Fold(3)); // the partner runs too
       expect(g.scores[Team.a], 1);
     });
 
@@ -131,7 +130,6 @@ void main() {
       // Finish the first hand by a run and set the score.
       g.apply(const Raise(0));
       g.apply(const Fold(1));
-      g.apply(const Fold(3)); // the partner runs too
       g.scores[Team.a] = a;
       g.scores[Team.b] = b;
       g.startNextHand();
@@ -164,7 +162,6 @@ void main() {
       );
       g.apply(const Raise(0));
       g.apply(const Fold(1));
-      g.apply(const Fold(3)); // the partner runs too
       g.scores[Team.a] = 11;
       g.scores[Team.b] = 11;
       g.startNextHand();
@@ -272,8 +269,7 @@ void main() {
     TrucoGame atScores(TrucoRules r, int a, int b) {
       final g = fresh(r, 5)
         ..apply(const Raise(0))
-        ..apply(const Fold(1))
-        ..apply(const Fold(3));
+        ..apply(const Fold(1));
       g.scores[Team.a] = a;
       g.scores[Team.b] = b;
       g.startNextHand();
@@ -409,5 +405,116 @@ void main() {
     }
     expect((strong + weak) / deals, lessThan(0.08));
     expect(weak, greaterThan(0));
+  });
+
+  test('the hard bot calls truco before killing, not when leading after', () {
+    var afterKill = 0, total = 0;
+    for (var seed = 0; seed < 40; seed++) {
+      final g = TrucoGame(rules: TrucoRules.paulista, seed: seed);
+      final bots = [
+        for (var s = 0; s < 4; s++)
+          TrucoBot(AiLevel.hard, random: Random(seed * 4 + s)),
+      ];
+      var guard = 0;
+      while (g.phase != GamePhase.gameOver && guard++ < 2000) {
+        if (g.phase == GamePhase.handOver) {
+          g.startNextHand();
+          continue;
+        }
+        final seat = switch (g.phase) {
+          GamePhase.decision || GamePhase.raisePending => g.responder!,
+          _ => g.turn,
+        };
+        final v = g.viewFor(seat);
+        final action = bots[seat].decide(v);
+        if (action is Raise && g.phase == GamePhase.playing) {
+          total++;
+          final last = v.rounds.isEmpty ? null : v.rounds.last;
+          if (v.currentPlays.isEmpty &&
+              last != null &&
+              !last.tied &&
+              last.topSeat == seat) {
+            afterKill++;
+          }
+        }
+        g.apply(action);
+      }
+    }
+    expect(total, greaterThan(20));
+    expect(afterKill / total, lessThan(0.05));
+  });
+
+  group('every round tied (FPRT 5.2 and 5.3)', () {
+    // Vira 4♣: manilhas are the 5s. Seats 0 and 1 hold the same ranks, the
+    // partners lower cards, so every round ties.
+    final deck = [
+      for (final id in [
+        '3c',
+        'Ac',
+        'Kc',
+        '3e',
+        'Ae',
+        'Ke',
+        '4o',
+        '6o',
+        '7o',
+        '4e',
+        '6e',
+        '7e',
+        '4p',
+      ])
+        Card.parse(id),
+    ];
+    TrucoGame fresh() =>
+        TrucoGame(rules: TrucoRules.paulista, firstDealer: 3, deck: deck);
+    void playTies(TrucoGame g, {bool coverLast = false}) {
+      // Seat 0 leads each round (it ties, so the leader stays).
+      for (var r = 0; r < 3 && g.phase == GamePhase.playing; r++) {
+        for (var i = 0; i < 4; i++) {
+          final s = g.turn;
+          final hand = g.handOf(s);
+          final best = hand.reduce(
+            (a, b) =>
+                g.rules.strength(a, vira: g.vira) >
+                    g.rules.strength(b, vira: g.vira)
+                ? a
+                : b,
+          );
+          g.apply(PlayCard(s, s.isEven && s != 0 ? hand.first : best));
+        }
+      }
+    }
+
+    test('truco called with no card on the table wins the tie', () {
+      final g = fresh();
+      expect(g.turn, 0);
+      g.apply(const Raise(0)); // no card face up: "no escuro"
+      g.apply(const Accept(1));
+      playTies(g);
+      expect(g.phase, GamePhase.handOver);
+      expect(g.rounds.every((r) => r.tied), isTrue);
+      expect(g.scores[Team.a], 3);
+    });
+
+    test('truco called seeing a card loses the tie', () {
+      final g = fresh();
+      g.apply(PlayCard(0, Card.parse('3c')));
+      g.apply(const Raise(1)); // the 3 is on the table: "carta exposta"
+      g.apply(const Accept(2));
+      g.apply(PlayCard(1, Card.parse('3e')));
+      g.apply(PlayCard(2, g.handOf(2).first));
+      g.apply(PlayCard(3, g.handOf(3).first));
+      playTies(g);
+      expect(g.rounds.every((r) => r.tied), isTrue);
+      expect(g.scores[Team.a], 3);
+      expect(g.scores[Team.b], 0);
+    });
+
+    test('without truco nobody scores', () {
+      final g = fresh();
+      playTies(g);
+      expect(g.rounds.every((r) => r.tied), isTrue);
+      expect(g.scores.values, everyElement(0));
+    });
   });
 }

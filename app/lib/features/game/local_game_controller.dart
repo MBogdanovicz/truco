@@ -3,11 +3,14 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ai_tournament_repository.dart';
+import '../../data/hand_history.dart';
 import '../../data/training_exams.dart';
 import '../../domain/game/ai.dart';
 import '../../domain/game/cards.dart';
 import '../../domain/game/coach.dart';
 import '../../domain/game/game_session.dart';
+import '../../domain/game/personas.dart';
 import '../../domain/game/rules.dart';
 import '../../domain/game/table_view.dart';
 import '../../domain/game/training.dart';
@@ -27,6 +30,8 @@ class LocalGameSetup {
     this.coach = false,
     this.drawDealer = false,
     this.exam,
+    this.people,
+    this.aiTournamentMatch,
   });
 
   final TrucoRules rules;
@@ -42,6 +47,14 @@ class LocalGameSetup {
 
   /// The Treinar exam of this level: winning the game passes it.
   final TrainingLevel? exam;
+
+  /// Who sits at the table, when chosen (a tournament against the
+  /// computer); otherwise drawn by level.
+  final ({Persona partner, Persona right, Persona left})? people;
+
+  /// This game is that match of the tournament against the computer: its
+  /// result goes there, and there is no rematch.
+  final int? aiTournamentMatch;
 }
 
 /// The human always sits at seat 0 (bottom); 1 is on the right, 2 (partner)
@@ -71,7 +84,14 @@ class LocalGameController extends Notifier<GameTableModel?> {
   /// The decision a hint was worked out for, so it is computed once.
   String? _hintKey;
 
-  static const botNames = ['', 'Zeca', 'Bia', 'Tonho'];
+  /// The computer players at the table, by seat (null for the person).
+  List<Persona?> _people = const [null, null, null, null];
+
+  /// This game is a match of the tournament against the computer.
+  bool get inAiTournament => _setup?.aiTournamentMatch != null;
+
+  /// How [seat] plays, e.g. "passa facão demais".
+  String? styleOf(int seat) => _people[seat]?.blurb;
 
   /// The running game (tests read the engine through it).
   GameSession? get session => _session;
@@ -100,7 +120,18 @@ class LocalGameController extends Notifier<GameTableModel?> {
   void start(LocalGameSetup setup) {
     _setup = setup;
     _wins = const {Team.a: 0, Team.b: 0};
-    _names = [setup.myName, botNames[1], botNames[2], botNames[3]];
+    // Who sits at the table: chosen (a tournament match) or drawn from the
+    // players of each level, and the same ones for the rematches.
+    final people =
+        setup.people ??
+        drawPersonas(setup.partnerLevel, setup.opponentLevel, _random);
+    _people = [null, people.right, people.partner, people.left];
+    _names = [
+      setup.myName,
+      people.right.name,
+      people.partner.name,
+      people.left.name,
+    ];
     if (setup.drawDealer) {
       _startDraw();
     } else {
@@ -220,11 +251,12 @@ class LocalGameController extends Notifier<GameTableModel?> {
       firstDealer: dealer ?? _random.nextInt(4),
       bots: [
         null,
-        setup.opponentLevel,
-        setup.partnerLevel,
-        setup.opponentLevel,
+        _people[1]?.level ?? setup.opponentLevel,
+        _people[2]?.level ?? setup.partnerLevel,
+        _people[3]?.level ?? setup.opponentLevel,
       ],
       random: _random,
+      styles: [for (final p in _people) p?.style ?? BotStyle.neutral],
     );
     _revealTimer?.cancel();
     _player.reset();
@@ -233,8 +265,73 @@ class LocalGameController extends Notifier<GameTableModel?> {
     _hint = null;
     _hintKey = null;
     _report = CoachReport();
+    _saved = SavedGame(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      at: DateTime.now(),
+      names: _names,
+      rules: setup.rules,
+      seed: session.seed,
+      firstDealer: session.firstDealer,
+      bots: session.bots,
+      log: const [],
+    );
     _show(session.viewFor(humanSeat), busy: true);
     _play(session.advance());
+  }
+
+  /// This game in the hand history ("Mãos salvas").
+  SavedGame? _saved;
+
+  void _record({bool force = false}) {
+    final s = _session, saved = _saved;
+    if (s == null || saved == null) return;
+    // Only once something happened (or a hand is marked): a game left at
+    // once isn't kept.
+    if (s.log.isEmpty && !force) return;
+    _saved = saved.copyWith(log: [...s.log]);
+    ref.read(handHistoryProvider.notifier).save(_saved!);
+  }
+
+  /// The hand being played now, for "Marcar mão".
+  int? get currentHand {
+    final saved = _saved, s = _session;
+    if (saved == null || s == null) return null;
+    return saved.copyWith(log: [...s.log]).hands;
+  }
+
+  /// Whether the current hand is marked (the 🔖 lit at the table).
+  bool get currentHandMarked {
+    final saved = _saved, hand = currentHand;
+    if (saved == null || hand == null) return false;
+    final g = ref
+        .read(handHistoryProvider)
+        .where((g) => g.id == saved.id)
+        .firstOrNull;
+    return g?.marks.any((m) => m.hand == hand) ?? false;
+  }
+
+  /// Marks the current hand, or unmarks it if it was.
+  void toggleMark() {
+    final saved = _saved, hand = currentHand;
+    if (saved == null || hand == null) return;
+    if (currentHandMarked) {
+      ref.read(handHistoryProvider.notifier).unmark(saved.id, hand);
+    } else {
+      markHand('');
+    }
+  }
+
+  /// Marks the current hand for review, with an optional note.
+  void markHand(String note) {
+    _record(force: true);
+    final saved = _saved, hand = currentHand;
+    if (saved == null || hand == null) return;
+    ref
+        .read(handHistoryProvider.notifier)
+        .mark(saved.id, HandMark(hand: hand, note: note.trim()));
+    _saved = ref
+        .read(handHistoryProvider)
+        .firstWhere((g) => g.id == saved.id, orElse: () => saved);
   }
 
   void quit() {
@@ -259,6 +356,28 @@ class LocalGameController extends Notifier<GameTableModel?> {
 
   /// Doesn't show the cards: the next hand comes at once.
   void skipShow() => _reveal((s) => s.pass(humanSeat));
+
+  /// A signal to the partner (who plays before the person this round).
+  void signal(String kind) {
+    final s = _session;
+    if (s == null || !(state?.view.canSignal ?? false)) return;
+    try {
+      _play(s.signal(humanSeat, kind));
+    } on GameRuleError {
+      return;
+    }
+  }
+
+  /// Advice to the partner who must answer the raise.
+  void suggest(String answer) {
+    final s = _session;
+    if (s == null || !(state?.view.canSuggest ?? false)) return;
+    try {
+      _play(s.suggest(humanSeat, answer));
+    } on GameRuleError {
+      return;
+    }
+  }
 
   void _reveal(Frames Function(GameSession s) action) {
     final s = _session;
@@ -318,6 +437,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
   void _play(Frames frames) {
     final mine = frames[humanSeat] ?? const [];
     if (mine.isNotEmpty) _player.enqueue(mine);
+    _record();
   }
 
   void _show(TableView view, {bool busy = false}) {
@@ -335,6 +455,19 @@ class LocalGameController extends Notifier<GameTableModel?> {
                 '${exam.lower}.';
       if (exam != null && view.winner == teamOfSeat(humanSeat)) {
         ref.read(trainingExamsProvider.notifier).pass(exam);
+      }
+      final match = _setup?.aiTournamentMatch;
+      if (match != null) {
+        _record();
+        final us = teamOfSeat(humanSeat);
+        ref
+            .read(aiTournamentProvider.notifier)
+            .recordMine(
+              match,
+              view.scores[us] ?? 0,
+              view.scores[us.other] ?? 0,
+              gameId: _saved?.id,
+            );
       }
     } else if (view.phase != GamePhase.gameOver) {
       _examResult = null;
@@ -359,6 +492,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
       view: view,
       names: _names,
       wins: _wins,
+      personas: true,
       busy: busy,
       tip: _tip,
       hint: _hint,

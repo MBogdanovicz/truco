@@ -13,6 +13,35 @@ enum AiLevel {
   final String label;
 }
 
+/// A computer player's temper, on top of its level. Neutral is 0 / 1.
+class BotStyle {
+  const BotStyle({
+    this.raise = 0,
+    this.facao = 1,
+    this.run = 0,
+    this.slowplay = 1,
+    this.reraise = 0,
+  });
+
+  /// Added to the chance of winning needed to call truco (negative: calls
+  /// more; for the easy level, taken off the chance of calling at random).
+  final double raise;
+
+  /// Times the usual chance of passing facão.
+  final double facao;
+
+  /// Added to how sure it must be to accept (positive: runs more).
+  final double run;
+
+  /// Times the usual chance of keeping quiet with a hand all but won.
+  final double slowplay;
+
+  /// Added to the chance needed to raise over a call (seis on a truco).
+  final double reraise;
+
+  static const neutral = BotStyle();
+}
+
 /// Computer player. It only sees a [PlayerView], like a human would.
 ///
 /// * easy: mostly random cards, random bets;
@@ -20,12 +49,21 @@ enum AiLevel {
 /// * hard: simulates many possible deals of the unknown cards to pick the
 ///   card and the bet with the best odds, and bluffs now and then.
 class TrucoBot {
-  TrucoBot(this.level, {Random? random}) : _random = random ?? Random();
+  TrucoBot(this.level, {Random? random, this.style = BotStyle.neutral})
+    : _random = random ?? Random();
 
   final AiLevel level;
   final Random _random;
 
-  GameAction decide(PlayerView v) {
+  /// The player's temper: how often they call, bluff, run (see [Persona]).
+  final BotStyle style;
+
+  String? _partnerSignal;
+
+  /// [partnerSignal]: what the partner signalled this round ("call": they
+  /// close it, play low; "help": play strong).
+  GameAction decide(PlayerView v, {String? partnerSignal}) {
+    _partnerSignal = partnerSignal;
     final legal = v.legalActions;
     if (legal.isEmpty) throw StateError('no legal action for ${v.seat}');
     if (v.iron) {
@@ -73,7 +111,9 @@ class TrucoBot {
     if (level == AiLevel.easy) {
       final r = _random.nextDouble();
       if (canReraise && r < 0.05) return Raise(v.seat);
-      return r < 0.65 ? Accept(v.seat) : Fold(v.seat);
+      return r < (0.65 - style.run).clamp(0.1, 0.95)
+          ? Accept(v.seat)
+          : Fold(v.seat);
     }
     final pending = v.pending!;
     final current = v.rules.stakes[v.stakeLevel];
@@ -85,19 +125,33 @@ class TrucoBot {
     final reraise = pending.toLevel >= 2;
     final p =
         winProbability(v, samples: _samples) -
-        (level == AiLevel.hard ? (reraise ? 0.12 : 0) : 0.08);
+        (level == AiLevel.hard ? (reraise ? 0.12 : 0) : 0.08) -
+        style.run;
     final opp = v.scoreOf(v.team.other);
     if (opp + current >= v.rules.targetScore) {
       // Running ends the game: fight.
       return canReraise && p > 0.7 ? Raise(v.seat) : Accept(v.seat);
     }
-    if (canReraise && p > 0.78 + _noise(0.05)) return Raise(v.seat);
+    if (canReraise && p > 0.78 + style.reraise + _noise(0.05)) {
+      return Raise(v.seat);
+    }
     // Accepting is worth p*asked - (1-p)*asked; running costs `current`.
     final accept = (2 * p - 1) * asked;
     final bluffCall = level == AiLevel.hard && _random.nextDouble() < 0.06;
     return accept > -current + _noise(0.3) || bluffCall
         ? Accept(v.seat)
         : Fold(v.seat);
+  }
+
+  /// What this player would answer to the raise if it were theirs to
+  /// answer: the advice of the partner of whoever must answer.
+  GameAction suggestAnswer(PlayerView v) {
+    final p = v.pending!;
+    return _answerRaise(v, [
+      Accept(v.seat),
+      Fold(v.seat),
+      if (p.toLevel + 1 < v.rules.stakes.length) Raise(v.seat),
+    ]);
   }
 
   GameAction _onTurn(PlayerView v, List<GameAction> legal) {
@@ -110,32 +164,63 @@ class TrucoBot {
     final ours = v.scoreOf(v.team);
     // No point raising a hand that already wins the game.
     if (ours + v.handValue >= v.rules.targetScore) return false;
+    final leading = v.currentPlays.isEmpty;
+    // About to lead ("tornar") right after killing the last round: at a
+    // real table the truco comes before the kill, almost never after it
+    // (killing first already tells them we're strong).
+    final last = v.rounds.isEmpty ? null : v.rounds.last;
+    final justKilled =
+        leading && last != null && !last.tied && last.topSeat == v.seat;
     switch (level) {
       case AiLevel.easy:
-        return _random.nextDouble() < 0.08;
+        return _random.nextDouble() < (0.08 - style.raise).clamp(0.01, 0.5);
       case AiLevel.medium:
+        if (justKilled) return _random.nextDouble() < 0.01;
         final p = winProbability(v, samples: _samples);
-        return p > 0.72 + _noise(0.06) || _random.nextDouble() < 0.03;
+        return p > 0.72 + style.raise + _noise(0.06) ||
+            _random.nextDouble() < 0.03 * style.facao;
       case AiLevel.hard:
-        final p = winProbability(v, samples: _samples);
+        if (justKilled) return _random.nextDouble() < 0.01;
+        // Cards that kill this round: the truco goes before playing one,
+        // judged by how the hand goes after the kill.
+        final top = v.currentPlays.fold<int>(
+          -2,
+          (m, p) => max(m, v.strengthOf(p)),
+        );
+        final killers = [
+          if (!leading)
+            for (final c in v.hand)
+              if (v.strength(c) > top) c,
+        ];
+        var p = winProbability(v, samples: _samples);
+        if (killers.isNotEmpty && v.hand.length > 1) {
+          for (final c in killers) {
+            p = max(p, winProbability(v, samples: _samples, firstCard: c));
+          }
+        }
         // A hand that is all but won: let the other team get excited and
-        // call truco (then raise them), and only ask at the last card.
-        if (p > 0.9 && v.hand.length > 1 && _random.nextDouble() < 0.8) {
-          return false;
+        // call truco (then raise them); ask before the last kill.
+        if (p > 0.9 && v.hand.length > 1) {
+          final lastKill = killers.isNotEmpty && v.hand.length == 2;
+          if (!lastKill && _random.nextDouble() < 0.8 * style.slowplay) {
+            return false;
+          }
         }
         // Opening the hand with truco is rarely right: the first round is
         // still a guess. Only at the extremes, and not always: a very
         // strong hand, or a very weak one (a 4-4-4) to passar facão, so
         // an opening truco can't be read as strength.
-        if (v.rounds.isEmpty) {
+        if (v.rounds.isEmpty && leading) {
           if (p > 0.85 + _noise(0.03)) return _random.nextDouble() < 0.35;
           final weak = v.hand.every((c) => v.strength(c) <= 3); // 7 or less
-          if (weak) return _random.nextDouble() < 0.3;
+          if (weak) return _random.nextDouble() < 0.3 * style.facao;
           return false;
         }
-        if (p > 0.62 + _noise(0.03)) return true;
+        if (p > 0.62 + style.raise + _noise(0.03)) return true;
         // Rare "facão", late in the hand when fewer cards are hidden.
-        return v.rounds.isNotEmpty && p < 0.3 && _random.nextDouble() < 0.04;
+        return v.rounds.isNotEmpty &&
+            p < 0.3 &&
+            _random.nextDouble() < 0.04 * style.facao;
     }
   }
 
@@ -149,6 +234,17 @@ class TrucoBot {
       return PlayCard(v.seat, hand[_random.nextInt(hand.length)]);
     }
     Card card;
+    final signal = _partnerSignal;
+    if (signal != null && hand.length > 1 && level != AiLevel.easy) {
+      // The partner (contra-pé or pé) asked: "call" leaves the round to
+      // them (lowest card), "help" asks for the strongest.
+      final byStrength = [...hand]
+        ..sort((a, b) => v.strength(a).compareTo(v.strength(b)));
+      return PlayCard(
+        v.seat,
+        signal == 'help' ? byStrength.last : byStrength.first,
+      );
+    }
     if (level == AiLevel.hard && hand.length > 1) {
       card = _bestCardBySimulation(v);
     } else {
@@ -203,12 +299,31 @@ class TrucoBot {
           seat: v.seat,
           roundWinners: [for (final r in v.rounds) r.winner],
         )];
+    // Every card is judged on the same deals of the hidden cards, so the
+    // comparison isn't noise; the usual card wins only a real tie.
+    final seed = _random.nextInt(1 << 30);
+    double chance(Card c) =>
+        winProbability(v, samples: 160, firstCard: c, sampler: Random(seed));
+    // Winning this round ends the hand and the hand ends the game (a mão de
+    // onze, say): among cards that do as well, the strongest, to close it
+    // now. In other hands the lower card (or a truco) may be the play.
+    final first = v.rounds.isEmpty ? null : v.rounds.first;
+    final decides =
+        first != null &&
+        (first.tied || first.winner == v.team) &&
+        v.currentPlays.isNotEmpty &&
+        v.scoreOf(v.team) + v.handValue >= v.rules.targetScore;
     var best = usual;
-    var bestScore = winProbability(v, samples: 160, firstCard: usual) + 0.04;
+    var bestScore = chance(usual) + (decides ? 0 : 0.005);
     for (final c in hand) {
       if (c == usual) continue;
-      final score = winProbability(v, samples: 160, firstCard: c);
-      if (score > bestScore) {
+      final score = chance(c);
+      final better =
+          score > bestScore + 1e-9 ||
+          (decides &&
+              (score - bestScore).abs() < 1e-9 &&
+              v.strength(c) > v.strength(best));
+      if (better) {
         bestScore = score;
         best = c;
       }
@@ -221,8 +336,14 @@ class TrucoBot {
   /// Chance that this seat's team wins the current hand, estimated by
   /// dealing the unknown cards at random [samples] times and playing the
   /// rest of the hand out with [heuristicPick] for everyone.
-  double winProbability(PlayerView v, {required int samples, Card? firstCard}) {
+  double winProbability(
+    PlayerView v, {
+    required int samples,
+    Card? firstCard,
+    Random? sampler,
+  }) {
     if (samples <= 0) return 0.5;
+    final deals = sampler ?? _random;
     final known = v.knownCards;
     final pool = [
       for (final c in fullDeck)
@@ -230,6 +351,8 @@ class TrucoBot {
     ];
     final partner = partnerOf(v.seat);
     final partnerHand = v.partnerHand;
+    final seesPartner =
+        partnerHand != null && partnerHand.length == v.handCountOf(partner);
     // The hard bot reads a raise from the other team as a sign of strength
     // and gives more weight to deals where they hold good cards.
     final oppRaised =
@@ -237,7 +360,7 @@ class TrucoBot {
         (v.pending?.team == v.team.other || v.lastRaiser == v.team.other);
     var wins = 0.0, total = 0.0;
     for (var i = 0; i < samples; i++) {
-      pool.shuffle(_random);
+      pool.shuffle(deals);
       var k = 0;
       final hands = List<List<int>>.generate(4, (s) {
         if (s == v.seat) return [for (final c in v.hand) v.strength(c)];
@@ -262,14 +385,35 @@ class TrucoBot {
           }
         }
       }
+      final current = [
+        for (final p in v.currentPlays) (p.seat, v.strengthOf(p)),
+      ];
+      final roundWinners = [for (final r in v.rounds) r.winner];
+      final forced = firstCard == null ? null : (v.seat, v.strength(firstCard));
+      total += weight;
+      if (seesPartner) {
+        // Both hands of our team are known: play the rest out with every
+        // seat choosing its best card, instead of rules of thumb that can
+        // waste a manilha (keep the salmoura when the pé has espadilha).
+        wins +=
+            weight *
+            bestPlayValue(
+              hands: hands,
+              current: current,
+              turn: v.turn,
+              roundWinners: roundWinners,
+              team: v.team,
+              forcedFirst: forced,
+            );
+        continue;
+      }
       final w = simulateHand(
         hands: hands,
-        current: [for (final p in v.currentPlays) (p.seat, v.strengthOf(p))],
+        current: current,
         turn: v.turn,
-        roundWinners: [for (final r in v.rounds) r.winner],
-        forcedFirst: firstCard == null ? null : (v.seat, v.strength(firstCard)),
+        roundWinners: roundWinners,
+        forcedFirst: forced,
       );
-      total += weight;
       if (w == v.team) {
         wins += weight;
       } else if (w == null) {
@@ -278,6 +422,70 @@ class TrucoBot {
     }
     return wins / total;
   }
+}
+
+/// The value of the rest of a hand for [team] (1 won, 0.5 every round
+/// tied, 0 lost) when every seat sees every card and plays its best:
+/// [team] maximizes, the other team minimizes. Hands hold card strengths;
+/// [forcedFirst] is the card the seat on turn must play first.
+double bestPlayValue({
+  required List<List<int>> hands,
+  required List<(int, int)> current,
+  required int turn,
+  required List<Team?> roundWinners,
+  required Team team,
+  (int, int)? forcedFirst,
+}) {
+  double solve(List<(int, int)> plays, int seat, List<Team?> winners) {
+    final outcome = handOutcomeOf(winners);
+    if (outcome != null) {
+      return outcome.winner == null
+          ? 0.5
+          : outcome.winner == team
+          ? 1
+          : 0;
+    }
+    if (plays.length == 4) {
+      var best = -2;
+      for (final p in plays) {
+        best = max(best, p.$2);
+      }
+      final top = plays.where((p) => p.$2 == best).toList();
+      final teams = top.map((p) => teamOfSeat(p.$1)).toSet();
+      return solve(const [], top.first.$1, [
+        ...winners,
+        teams.length == 1 ? teams.single : null,
+      ]);
+    }
+    final hand = hands[seat];
+    if (hand.isEmpty) return 0.5;
+    final ours = teamOfSeat(seat) == team;
+    double? result;
+    final tried = <int>{};
+    for (var i = 0; i < hand.length; i++) {
+      final card = hand[i];
+      // Equal strengths play the same; one is enough.
+      if (!tried.add(card)) continue;
+      if (forcedFirst != null &&
+          plays.length == current.length &&
+          winners.length == roundWinners.length &&
+          seat == forcedFirst.$1 &&
+          card != forcedFirst.$2) {
+        continue;
+      }
+      hand.removeAt(i);
+      final value = solve([...plays, (seat, card)], nextSeat(seat), winners);
+      hand.insert(i, card);
+      if (result == null || (ours ? value > result : value < result)) {
+        result = value;
+      }
+      // Can't do better than winning (or worse than losing).
+      if (ours ? result == 1 : result == 0) break;
+    }
+    return result ?? 0.5;
+  }
+
+  return solve(current, turn, roundWinners);
 }
 
 /// Plays out the rest of a hand with [heuristicPick] for every seat and

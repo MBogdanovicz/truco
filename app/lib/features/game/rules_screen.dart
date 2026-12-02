@@ -36,7 +36,7 @@ class _RulesScreenState extends State<RulesScreen> {
         'O jogo',
         [
           'Quatro jogadores em duas duplas; o parceiro senta à sua frente. '
-              'Ganha a dupla que chegar a ${r.targetScore} pontos (tentos).',
+              'Ganha a dupla que chegar a ${r.targetScore} tentos.',
           'Usa-se o baralho sem 8, 9 e 10 (40 cartas). Cada jogador recebe '
               '3 cartas e a mão é disputada em até 3 rodadas (vazas). '
               'Quem ganhar 2 rodadas leva a mão.',
@@ -72,7 +72,13 @@ class _RulesScreenState extends State<RulesScreen> {
               'das duas duplas forem iguais, a rodada embucha.',
           'Embuchou a primeira: quem ganhar a segunda leva a mão. Ganhou a '
               'primeira e embuchou a segunda (ou a terceira): leva quem ganhou '
-              'a primeira. Embuchou tudo: ninguém marca.',
+              'a primeira. Depois de embuchar, a segunda pode embuchar de novo, '
+              'e aí quem decide é a terceira.',
+          'Embuchou as três sem truco: ninguém marca. Com truco (ou seis, '
+              'nove, doze) aceito, vale o último pedido: quem pediu no escuro, '
+              'sem nenhuma carta aberta na rodada, ganha; quem pediu vendo '
+              'carta na mesa perde. Uma dupla com 9 ou mais que aumenta (seis '
+              'em diante) não tem essa vantagem.',
           'Opcional: da segunda rodada em diante você pode jogar uma carta coberta '
               '(virada para baixo). Ela não vale nada, mas esconde a carta. '
               'Opcional: o parceiro vê qual carta foi coberta.',
@@ -82,7 +88,9 @@ class _RulesScreenState extends State<RulesScreen> {
         'Truco',
         [
           'A mão vale ${r.baseValue}. Na sua vez, antes de jogar, você pode '
-              'pedir truco. Os adversários aceitam, correm ou aumentam.',
+              'pedir truco. Quem responde é o próximo a jogar: aceita, corre '
+              'ou aumenta, e o parceiro dele não decide por ele. Num aumento '
+              '(seis, nove, doze), responde quem está na vez.',
           'Sequência: $raises.',
           'Se correrem, quem pediu leva o valor que a mão tinha antes do '
               'pedido. Quem aceitou um pedido pode aumentar depois, na sua vez; '
@@ -94,11 +102,13 @@ class _RulesScreenState extends State<RulesScreen> {
       (
         'Mão de onze',
         [
-          'Quando uma dupla chega a ${r.decisionScore} pontos, os dois '
+          'Quando uma dupla chega a ${r.decisionScore} tentos, os dois '
               'parceiros veem as cartas um do outro e decidem se jogam a mão. '
               'Jogando, ela vale ${r.decisionHandValue}; correndo, os '
               'adversários levam ${r.baseValue}. Ninguém pode pedir truco.',
           'Opcional: os adversários também veem as cartas do parceiro.',
+          'Se as três rodadas da mão de onze embucharem, quem leva é a dupla '
+              'que não está com ${r.decisionScore}.',
           'Mão de ferro (opcional): se as duas duplas estiverem com '
               '${r.decisionScore}, todos jogam sem ver as próprias cartas, e '
               'a mão vale ${r.baseValue}.',

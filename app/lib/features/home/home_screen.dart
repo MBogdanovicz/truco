@@ -135,10 +135,8 @@ class HomeScreen extends ConsumerWidget {
             icon: AppIcon.trophy,
             color: AppColors.red,
             title: 'Torneios',
-            subtitle: hasAccount
-                ? 'Mata-mata ou todos contra todos, no app.'
-                : 'Entre com seu e-mail para usar.',
-            onTap: hasAccount ? () => context.go('/torneios') : null,
+            subtitle: 'Online ou contra o computador.',
+            onTap: () => context.go('/torneios'),
           ),
           _MenuItem(
             icon: AppIcon.info,
@@ -146,6 +144,14 @@ class HomeScreen extends ConsumerWidget {
             title: 'Treinamento',
             subtitle: 'Situações de jogo com o professor. O básico é grátis.',
             onTap: () => context.push('/jogo/treinar'),
+          ),
+          _MenuItem(
+            icon: AppIcon.history,
+            color: Colors.blueGrey,
+            title: 'Mãos salvas',
+            subtitle:
+                'Reveja as partidas contra o computador, jogada a jogada.',
+            onTap: () => context.push('/jogo/maos'),
           ),
         ],
       ),

@@ -51,7 +51,6 @@ class TrainingScenario {
     this.score = (0, 0),
     this.raiseBy,
     this.raiseTo,
-    this.refusedByPartner = false,
     this.stake = 0,
     this.cover = false,
     this.alsoGood = const {},
@@ -93,9 +92,6 @@ class TrainingScenario {
   /// 2 seis…).
   final int? raiseBy;
   final int? raiseTo;
-
-  /// The partner wanted to run from [raiseBy]'s call: you decide.
-  final bool refusedByPartner;
 
   /// Raises already accepted in this hand (0: worth 1).
   final int stake;
@@ -197,11 +193,7 @@ class TrainingScenario {
     final lead = f.leads.last;
     final pending = raiseBy == null
         ? null
-        : PendingRaise(
-            seat: raiseBy!,
-            toLevel: raiseTo!,
-            refusedBy: refusedByPartner ? 2 : null,
-          );
+        : PendingRaise(seat: raiseBy!, toLevel: raiseTo!);
     final level = pending == null ? stake : pending.toLevel - 1;
     final phase = pending != null
         ? GamePhase.raisePending
@@ -455,21 +447,21 @@ final trainingScenarios = <TrainingScenario>[
     level: TrainingLevel.basic,
     title: 'Truco com cartas fracas',
     situation:
-        'Vocês perderam a primeira rodada. Na segunda, o Juca pediu truco '
+        'Vocês perderam a primeira rodada. Na segunda, o Tião pediu truco '
         'antes de jogar. Vira K♥: as manilhas são os ases. Ao responder um '
         'truco você vê as cartas do parceiro.',
     vira: 'Kc',
     dealer: 2,
-    rounds: ['6p 7c 2p Jo'],
+    rounds: ['2p 7c 6p Jo'],
     hand: '4e 5o',
     partner: 'Qp 5p',
-    raiseBy: 1,
+    raiseBy: 3,
     raiseTo: 1,
     answer: 'fold',
     explanation:
         'Perdendo a primeira, vocês precisam ganhar as duas próximas, e com '
         '4, 5 e uma dama a chance é muito pequena. Correndo vocês perdem 1 '
-        'ponto; aceitando, arriscam 3.',
+        'tento; aceitando, arriscam 3.',
   ),
   TrainingScenario(
     id: 'mao_de_onze_run',
@@ -485,7 +477,7 @@ final trainingScenarios = <TrainingScenario>[
     answer: 'fold',
     explanation:
         'Com cartas tão fracas, perder é quase certo, e perder a mão de '
-        'onze dá 3 pontos e a partida aos adversários. Correndo, eles vão '
+        'onze dá 3 tentos e a partida aos adversários. Correndo, eles vão '
         'para 11 e a próxima é mão de ferro (11 × 11), onde é sorte para '
         'os dois lados: bem melhor.',
   ),
@@ -514,13 +506,13 @@ final trainingScenarios = <TrainingScenario>[
     level: TrainingLevel.intermediate,
     title: 'Truco logo de cara',
     situation:
-        'Primeira rodada. O Juca pediu truco antes de jogar. Vira 6♠: as '
+        'Primeira rodada. O Tião pediu truco antes de jogar. Vira 6♠: as '
         'manilhas são os 7.',
     vira: '6e',
-    dealer: 0,
+    dealer: 2,
     hand: '7c 7e 4p',
     partner: 'Ko 5e Qc',
-    raiseBy: 1,
+    raiseBy: 3,
     raiseTo: 1,
     answer: 'raise',
     explanation:
@@ -574,7 +566,7 @@ final trainingScenarios = <TrainingScenario>[
         'pede truco, e aí você responde com seis.',
     wrong: {
       'raise':
-          'Pedir truco agora assusta, e eles podem correr e dar só 1 ponto.',
+          'Pedir truco agora assusta, e eles podem correr e dar só 1 tento.',
       'card:Ap':
           'Jogar o gato já na primeira mostra a sua força e desperdiça a '
           'chance de eles trucarem.',
@@ -747,13 +739,13 @@ final trainingScenarios = <TrainingScenario>[
     level: TrainingLevel.intermediate,
     title: 'Truco de primeira',
     situation:
-        'Primeira rodada. O Juca pediu truco antes de qualquer carta. Vira '
+        'Primeira rodada. O Tião pediu truco antes de qualquer carta. Vira '
         'Q♥: as manilhas são os valetes. Você vê as cartas do parceiro.',
     vira: 'Qc',
-    dealer: 0,
+    dealer: 2,
     hand: '3c Ap 5o',
     partner: '3p 2o Ke',
-    raiseBy: 1,
+    raiseBy: 3,
     raiseTo: 1,
     answer: 'accept',
     explanation:
@@ -761,7 +753,7 @@ final trainingScenarios = <TrainingScenario>[
         'mas cartas que só perdem para manilha. Eles precisam de duas '
         'rodadas e um truco de primeira muitas vezes é facão. Aceite.',
     wrong: {
-      'fold': 'Com dois 3 e um 2 na dupla, correr de primeira é dar ponto.',
+      'fold': 'Com dois 3 e um 2 na dupla, correr de primeira é dar tento.',
       'raise':
           'Sem nenhuma manilha, pedir seis é arriscar demais: se eles '
           'tiverem duas manilhas, a conta fica cara.',
@@ -824,21 +816,21 @@ final trainingScenarios = <TrainingScenario>[
     level: TrainingLevel.advanced,
     title: 'Truca por cima',
     situation:
-        'Vocês fizeram a primeira com o seu 3. Na segunda você abriu baixo, '
-        'com o 4♦, e o Juca pediu truco. Vira A♥: as manilhas são os 2. Você '
-        'vê as cartas do parceiro.',
+        'A primeira embuchou: o seu 3 com o 3 do Tião. Na segunda, o Tião '
+        'pediu truco antes de jogar. Vira A♥: as manilhas são os 2. Você vê '
+        'as cartas do parceiro.',
     vira: 'Ac',
-    rounds: ['3c Ae 6p Ko'],
-    plays: '4o',
-    hand: 'Ke',
+    dealer: 2,
+    rounds: ['3o 3c Ke 6p'],
+    hand: '4o 5c',
     partner: '2p 5e',
-    raiseBy: 1,
+    raiseBy: 3,
     raiseTo: 1,
     answer: 'raise',
     explanation:
-        'O parceiro tem o gato e ainda joga nesta rodada: a segunda é de '
-        'vocês, e com a primeira já feita a mão está ganha. O Juca caiu na '
-        'sua carta baixa. Truque por cima: peça seis.',
+        'Com a primeira embuchada, quem ganhar a segunda leva a mão. O '
+        'parceiro tem o gato e é o último a jogar nesta rodada: ninguém '
+        'ganha dele, e a mão está ganha. Truque por cima: peça seis.',
     alsoGood: {
       'accept':
           'Aceitar e deixar para pedir seis depois também funciona, mas eles '
@@ -848,26 +840,25 @@ final trainingScenarios = <TrainingScenario>[
   TrainingScenario(
     id: 'partner_wants_to_run',
     level: TrainingLevel.advanced,
-    title: 'O parceiro quer correr',
+    title: 'Parceiro fraco, decisão sua',
     situation:
-        'Vocês fizeram a primeira com o seu 2. Na segunda você abriu com o '
-        '3♦ e o Juca pediu truco. Seu parceiro, com cartas fracas, quer '
-        'correr: você decide. Vira 6♦: as manilhas são os 7. Sobrou na sua '
-        'mão a copas.',
+        'O seu parceiro fez a primeira com o 2. Na segunda ele abriu com o '
+        '4♣ e o Tião pediu truco. O parceiro só tem carta fraca, mas quem '
+        'decide é você. Vira 6♦: as manilhas são os 7.',
     vira: '6o',
-    rounds: ['2p Kc 5e Ao'],
-    plays: '3o',
-    hand: '7c',
-    partner: '4p 6e',
-    raiseBy: 1,
+    dealer: 0,
+    rounds: ['Kc 2p 5e Ao'],
+    plays: '4p',
+    hand: '3o 7c',
+    partner: '6e',
+    raiseBy: 3,
     raiseTo: 1,
-    refusedByPartner: true,
     answer: 'accept',
     explanation:
-        'O parceiro só vê as cartas dele. Faça a conta: com a primeira '
-        'feita, eles precisam ganhar a segunda e a terceira. Para passar do '
-        'seu 3 precisam de manilha (um 3 só embucha, e embuchando a mão é '
-        'de vocês), e na terceira só o gato ganha da sua copas. Precisam '
+        'Faça a conta: com a primeira feita, eles precisam ganhar a segunda '
+        'e a terceira. Você ainda tem o 3 e a copas. Para passar do seu 3 '
+        'precisam de manilha (um 3 só embucha, e embuchando a mão é de '
+        'vocês), e na outra rodada só o gato ganha da sua copas. Precisam '
         'ter duas manilhas, uma delas o gato. Aceite.',
     alsoGood: {
       'raise':
@@ -977,9 +968,9 @@ final trainingScenarios = <TrainingScenario>[
     hand: '6o',
     answer: 'raise',
     explanation:
-        'Jogando o 6 você perde 1 ponto de qualquer jeito. Eles já jogaram '
+        'Jogando o 6 você perde 1 tento de qualquer jeito. Eles já jogaram '
         'tudo e o rei deles perde para ás, 2, 3 e manilha: muita carta. '
-        'Passando facão, eles tendem a correr e o ponto vira seu. Se '
+        'Passando facão, eles tendem a correr e o tento vira seu. Se '
         'aceitarem, você perde 3 em vez de 1: é o risco do facão.',
     alsoGood: {
       'card:6o':

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../config/env.dart';
+import '../../data/auth_repository.dart';
+import '../../data/passkey/passkey_platform.dart';
 import '../../data/game_prefs.dart';
 import '../../domain/game/rules.dart';
 import '../../domain/game/terms.dart';
@@ -180,9 +183,97 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
         const PushToggleTile(),
+        if (passkeysSupported &&
+            !(ref.watch(authRepositoryProvider).currentUser?.isGuest ?? true))
+          AppSection(
+            header: 'Entrar sem código',
+            footer:
+                'Com uma passkey, você entra com a digital ou o bloqueio de '
+                'tela do aparelho, sem esperar o código por e-mail. Ela fica '
+                'no gerenciador de senhas (Google ou iCloud).',
+            children: [
+              AppTile(
+                title: 'Criar passkey',
+                leading: const AppTileIcon(AppIcon.key, color: Colors.teal),
+                onTap: () => _createPasskey(context, ref),
+              ),
+            ],
+          ),
+        if (Env.isBeta &&
+            !(ref.watch(authRepositoryProvider).currentUser?.isGuest ?? true))
+          AppSection(
+            header: 'Testes (só no beta)',
+            footer:
+                'Com uma senha, esta conta entra pelo "Entrar com senha", '
+                'sem esperar o código por e-mail.',
+            children: [
+              AppTile(
+                title: 'Definir senha para entrar',
+                leading: const AppTileIcon(AppIcon.key, color: Colors.indigo),
+                onTap: () => _setPassword(context, ref),
+              ),
+            ],
+          ),
         const SizedBox(height: 24),
       ],
     );
+  }
+
+  Future<void> _createPasskey(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref.read(authRepositoryProvider).registerPasskey();
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'Passkey criada. Da próxima vez, toque em "Entrar com passkey".',
+        );
+      }
+    } on PasskeyCancelled {
+      return;
+    } on Object catch (e) {
+      debugPrint('Passkey: $e');
+      if (context.mounted) {
+        showAppToast(context, 'Não foi possível criar a passkey agora.');
+      }
+    }
+  }
+
+  Future<void> _setPassword(BuildContext context, WidgetRef ref) async {
+    final password = TextEditingController();
+    final ok = await showAppDialog<bool>(
+      context,
+      title: 'Senha para entrar',
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: AutofillGroup(
+          child: AppTextField(
+            controller: password,
+            label: 'Nova senha (6 ou mais)',
+            obscureText: true,
+            autofillHints: const [AutofillHints.newPassword],
+          ),
+        ),
+      ),
+      actions: const [
+        AppDialogAction(label: 'Cancelar', value: false),
+        AppDialogAction(label: 'Salvar', value: true, isPrimary: true),
+      ],
+    );
+    final value = password.text;
+    password.dispose();
+    if (ok != true || !context.mounted) return;
+    if (value.length < 6) {
+      showAppToast(context, 'A senha precisa ter pelo menos 6 caracteres.');
+      return;
+    }
+    try {
+      await ref.read(authRepositoryProvider).setPassword(value);
+      if (context.mounted) showAppToast(context, 'Senha salva.');
+    } on Object catch (e) {
+      if (context.mounted) {
+        showAppToast(context, 'Não foi possível salvar a senha. ($e)');
+      }
+    }
   }
 }
 

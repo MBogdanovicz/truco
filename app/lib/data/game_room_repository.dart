@@ -214,6 +214,10 @@ abstract class GameRoomBackend {
   /// Tournament rooms: pushes the match players who aren't seated yet.
   Future<void> callPlayers(String roomId);
   GameRoomWatch watch(String roomId);
+
+  /// The game in the room up to its last finished hand, for "Mãos salvas"
+  /// (null when not available).
+  Future<Map<String, dynamic>?> history(String roomId) async => null;
 }
 
 class SupabaseGameRooms implements GameRoomBackend {
@@ -304,6 +308,10 @@ class SupabaseGameRooms implements GameRoomBackend {
 
   @override
   GameRoomWatch watch(String roomId) => _SupabaseRoomWatch(_client, roomId);
+
+  @override
+  Future<Map<String, dynamic>?> history(String roomId) =>
+      _call('history', {'roomId': roomId});
 }
 
 class _SupabaseRoomWatch implements GameRoomWatch {
