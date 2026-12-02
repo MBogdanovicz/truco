@@ -61,7 +61,7 @@ class _ModeState extends ConsumerState<ScorekeeperModeScreen> {
             AppTile(
               leading: const AppTileIcon(AppIcon.phone, color: AppColors.felt),
               title: 'Um aparelho só',
-              subtitle: 'Um celular na mesa marca os pontos das duas duplas. Funciona sem internet.',
+              subtitle: 'Um celular na mesa marca os tentos das duas duplas. Funciona sem internet.',
               onTap: () => context.go('/marcador/novo/local'),
             ),
             AppTile(

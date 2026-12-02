@@ -461,7 +461,7 @@ final trainingScenarios = <TrainingScenario>[
     explanation:
         'Perdendo a primeira, vocês precisam ganhar as duas próximas, e com '
         '4, 5 e uma dama a chance é muito pequena. Correndo vocês perdem 1 '
-        'ponto; aceitando, arriscam 3.',
+        'tento; aceitando, arriscam 3.',
   ),
   TrainingScenario(
     id: 'mao_de_onze_run',
@@ -477,7 +477,7 @@ final trainingScenarios = <TrainingScenario>[
     answer: 'fold',
     explanation:
         'Com cartas tão fracas, perder é quase certo, e perder a mão de '
-        'onze dá 3 pontos e a partida aos adversários. Correndo, eles vão '
+        'onze dá 3 tentos e a partida aos adversários. Correndo, eles vão '
         'para 11 e a próxima é mão de ferro (11 × 11), onde é sorte para '
         'os dois lados: bem melhor.',
   ),
@@ -566,7 +566,7 @@ final trainingScenarios = <TrainingScenario>[
         'pede truco, e aí você responde com seis.',
     wrong: {
       'raise':
-          'Pedir truco agora assusta, e eles podem correr e dar só 1 ponto.',
+          'Pedir truco agora assusta, e eles podem correr e dar só 1 tento.',
       'card:Ap':
           'Jogar o gato já na primeira mostra a sua força e desperdiça a '
           'chance de eles trucarem.',
@@ -753,7 +753,7 @@ final trainingScenarios = <TrainingScenario>[
         'mas cartas que só perdem para manilha. Eles precisam de duas '
         'rodadas e um truco de primeira muitas vezes é facão. Aceite.',
     wrong: {
-      'fold': 'Com dois 3 e um 2 na dupla, correr de primeira é dar ponto.',
+      'fold': 'Com dois 3 e um 2 na dupla, correr de primeira é dar tento.',
       'raise':
           'Sem nenhuma manilha, pedir seis é arriscar demais: se eles '
           'tiverem duas manilhas, a conta fica cara.',
@@ -968,9 +968,9 @@ final trainingScenarios = <TrainingScenario>[
     hand: '6o',
     answer: 'raise',
     explanation:
-        'Jogando o 6 você perde 1 ponto de qualquer jeito. Eles já jogaram '
+        'Jogando o 6 você perde 1 tento de qualquer jeito. Eles já jogaram '
         'tudo e o rei deles perde para ás, 2, 3 e manilha: muita carta. '
-        'Passando facão, eles tendem a correr e o ponto vira seu. Se '
+        'Passando facão, eles tendem a correr e o tento vira seu. Se '
         'aceitarem, você perde 3 em vez de 1: é o risco do facão.',
     alsoGood: {
       'card:6o':

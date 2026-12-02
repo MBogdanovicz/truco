@@ -132,5 +132,7 @@ const releaseNotes = <ReleaseNote>[
         'a jogar), e o parceiro não decide por ele.',
     'O professor e o computador difícil calculam melhor quando veem as '
         'cartas do parceiro.',
+    'Fim de jogo: uma pausa antes da revanche, para ver a última carta.',
+    'Tentos em vez de pontos em todo o app.',
   ]),
 ];

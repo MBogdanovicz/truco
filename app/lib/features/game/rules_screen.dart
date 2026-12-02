@@ -36,7 +36,7 @@ class _RulesScreenState extends State<RulesScreen> {
         'O jogo',
         [
           'Quatro jogadores em duas duplas; o parceiro senta à sua frente. '
-              'Ganha a dupla que chegar a ${r.targetScore} pontos (tentos).',
+              'Ganha a dupla que chegar a ${r.targetScore} tentos.',
           'Usa-se o baralho sem 8, 9 e 10 (40 cartas). Cada jogador recebe '
               '3 cartas e a mão é disputada em até 3 rodadas (vazas). '
               'Quem ganhar 2 rodadas leva a mão.',
@@ -96,7 +96,7 @@ class _RulesScreenState extends State<RulesScreen> {
       (
         'Mão de onze',
         [
-          'Quando uma dupla chega a ${r.decisionScore} pontos, os dois '
+          'Quando uma dupla chega a ${r.decisionScore} tentos, os dois '
               'parceiros veem as cartas um do outro e decidem se jogam a mão. '
               'Jogando, ela vale ${r.decisionHandValue}; correndo, os '
               'adversários levam ${r.baseValue}. Ninguém pode pedir truco.',

@@ -128,7 +128,7 @@ class _SetupState extends ConsumerState<ScorekeeperSetupScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 20),
           child: Text(
-            'Um aparelho marca os pontos das duas duplas. '
+            'Um aparelho marca os tentos das duas duplas. '
             'Jogadores sem conta entram como convidados e a partida não conta para o ranking.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),

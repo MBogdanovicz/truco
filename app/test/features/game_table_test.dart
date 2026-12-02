@@ -112,7 +112,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 900));
             expect(++steps, lessThan(3000));
           }
-          await tester.pump();
+          await tester.pump(const Duration(seconds: 3));
           expect(find.text('Revanche'), findsOneWidget);
           await tester.tap(find.text('Revanche'));
           await tester.pump();

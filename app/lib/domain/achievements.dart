@@ -20,7 +20,7 @@ enum Achievement {
   comeback(
     'comeback',
     'Virada histórica',
-    'Vença depois de estar perdendo por 8 pontos ou mais.',
+    'Vença depois de estar perdendo por 8 tentos ou mais.',
     hidden: true,
   ),
   streak5('streak_5', 'Embalado', 'Vença 5 partidas rankeadas seguidas.'),

@@ -89,14 +89,14 @@ class Coach {
       return CoachTip(
         'Arriscado: com essas cartas (as suas e as do parceiro) a chance de '
         'ganhar a mão de onze era de uns ${pct(p)}. Correndo você perde só '
-        '$run ponto; jogando, arrisca $play.',
+        '$run tento; jogando, arrisca $play.',
         topic: CoachTopic.elevenHand,
       );
     }
     if (action is Fold && p > threshold + 0.15) {
       return CoachTip(
         'Dava para jogar: vocês tinham uns ${pct(p)} de chance de ganhar a '
-        'mão de onze, e jogar vale $play pontos contra $run de correr.',
+        'mão de onze, e jogar vale $play tentos contra $run de correr.',
         topic: CoachTopic.elevenHand,
       );
     }
@@ -125,7 +125,7 @@ class Coach {
     if (action is Fold && accept > -current + margin) {
       return CoachTip(
         'Valia aceitar: a chance de ganhar a mão era de uns ${pct(p)}. '
-        'Correndo, você entregou $current ${_pontos(current)}; aceitando, '
+        'Correndo, você entregou $current ${_tentos(current)}; aceitando, '
         'arriscava $asked para ganhar $asked.',
         topic: CoachTopic.answer,
       );
@@ -136,7 +136,7 @@ class Coach {
           : 'a chance de ganhar a mão era de só uns ${pct(p)}';
       return CoachTip(
         'Era melhor correr: $odds. Correndo, você perdia $current '
-        '${_pontos(current)}; aceitando, arriscou $asked.',
+        '${_tentos(current)}; aceitando, arriscou $asked.',
         topic: CoachTopic.answer,
       );
     }
@@ -150,7 +150,7 @@ class Coach {
     return null;
   }
 
-  static String _pontos(int n) => n == 1 ? 'ponto' : 'pontos';
+  static String _tentos(int n) => n == 1 ? 'tento' : 'tentos';
 
   // ----------------------------------------------------- on your turn --
 
@@ -168,7 +168,7 @@ class Coach {
       if (p < 0.03) {
         return const CoachTip(
           'A mão já estava perdida: esse truco só funciona se eles correrem. '
-          'Se aceitarem, vocês perdem mais pontos.',
+          'Se aceitarem, vocês perdem mais tentos.',
           topic: CoachTopic.truco,
         );
       }
@@ -257,7 +257,7 @@ class Coach {
       'Decisão difícil.',
       _roundsSoFar(v),
       _strongCards(v),
-      'Correndo, vocês perdem $lose ${_pontos(lose)}; $verb, arriscam '
+      'Correndo, vocês perdem $lose ${_tentos(lose)}; $verb, arriscam '
           '$risk para ganhar $risk.',
       if (opp + risk >= target)
         'Se perderem, a partida acaba.'
@@ -396,7 +396,7 @@ class CoachReport {
         'aceitando.',
     CoachTopic.elevenHand:
         'Mão de onze: jogue quando as cartas de vocês dois ganham duas '
-        'rodadas; senão, correr custa só 1 ponto.',
+        'rodadas; senão, correr custa só 1 tento.',
   };
 
   /// Null when nothing was reviewed (no moves by the person).

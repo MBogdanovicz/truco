@@ -148,16 +148,41 @@ class _GameTableState extends State<GameTable> {
   int _shouts = 0;
   int _shoutsHand = 0;
 
+  /// The end-of-game panel waits a moment, so the last card can be seen.
+  bool _endReady = false;
+  Timer? _endTimer;
+  static const _endDelay = Duration(milliseconds: 2500);
+
   @override
   void initState() {
     super.initState();
     _checkShout();
+    // Opened on a finished game: nothing to wait for.
+    _endReady = v.phase == GamePhase.gameOver;
   }
 
   @override
   void didUpdateWidget(GameTable old) {
     super.didUpdateWidget(old);
     _checkShout();
+    final over = v.phase == GamePhase.gameOver;
+    final wasOver = old.model.view.phase == GamePhase.gameOver;
+    if (over && !wasOver) {
+      _endReady = false;
+      _endTimer?.cancel();
+      _endTimer = Timer(_endDelay, () {
+        if (mounted) setState(() => _endReady = true);
+      });
+    } else if (!over) {
+      _endTimer?.cancel();
+      _endReady = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _endTimer?.cancel();
+    super.dispose();
   }
 
   /// Sometimes shouts when someone calls truco or raises: at tense
@@ -424,7 +449,8 @@ class _GameTableState extends State<GameTable> {
                   ),
                 ),
               ),
-            if (v.phase == GamePhase.gameOver && !m.busy) _gameOver(),
+            if (v.phase == GamePhase.gameOver && !m.busy && _endReady)
+              _gameOver(),
           ],
         );
       },
