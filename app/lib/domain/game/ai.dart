@@ -277,14 +277,15 @@ class TrucoBot {
     final seed = _random.nextInt(1 << 30);
     double chance(Card c) =>
         winProbability(v, samples: 160, firstCard: c, sampler: Random(seed));
-    // Winning this round ends the hand (the first is ours, or tied): among
-    // cards that do as well, the strongest, to make them spend a manilha
-    // now rather than keep it for the next round.
+    // Winning this round ends the hand and the hand ends the game (a mão de
+    // onze, say): among cards that do as well, the strongest, to close it
+    // now. In other hands the lower card (or a truco) may be the play.
     final first = v.rounds.isEmpty ? null : v.rounds.first;
     final decides =
         first != null &&
         (first.tied || first.winner == v.team) &&
-        v.currentPlays.isNotEmpty;
+        v.currentPlays.isNotEmpty &&
+        v.scoreOf(v.team) + v.handValue >= v.rules.targetScore;
     var best = usual;
     var bestScore = chance(usual) + (decides ? 0 : 0.005);
     for (final c in hand) {
