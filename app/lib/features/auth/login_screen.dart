@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../config/env.dart';
 import '../../data/auth_repository.dart';
 import '../../data/captcha/captcha.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
@@ -19,7 +20,11 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _code = TextEditingController();
+  final _password = TextEditingController();
   bool _codeSent = false;
+
+  /// Beta only: signing in with e-mail and password instead of a code.
+  bool _withPassword = false;
   bool _busy = false;
   String? _error;
 
@@ -29,6 +34,7 @@ class _LoginState extends ConsumerState<LoginScreen> {
   void dispose() {
     _email.dispose();
     _code.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -59,6 +65,10 @@ class _LoginState extends ConsumerState<LoginScreen> {
         code.contains('invalid_credentials') ||
         e.message.toLowerCase().contains('expired')) {
       return 'Código inválido ou expirado.';
+    }
+    if (code.contains('invalid_credentials')) {
+      return 'E-mail ou senha incorretos. A senha se define em '
+          'Configurações, no beta.';
     }
     if (e.statusCode == '429' || code.contains('rate_limit')) {
       return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
@@ -140,6 +150,20 @@ class _LoginState extends ConsumerState<LoginScreen> {
     });
   }
 
+  Future<void> _passwordSignIn() async {
+    if (!_emailPattern.hasMatch(_email.text.trim()) || _password.text.isEmpty) {
+      setState(() => _error = 'Digite o e-mail e a senha.');
+      return;
+    }
+    await _run(() async {
+      final token = await ref.read(captchaProvider).solve(context);
+      await ref
+          .read(authRepositoryProvider)
+          .signInWithPassword(_email.text, _password.text, captchaToken: token);
+      TextInput.finishAutofillContext();
+    });
+  }
+
   Future<void> _verify() async {
     if (_code.text.trim().length < 6) {
       setState(() => _error = 'Digite o código recebido por e-mail.');
@@ -180,7 +204,34 @@ class _LoginState extends ConsumerState<LoginScreen> {
               : 'Digite seu e-mail. Vamos enviar um código para você entrar, sem senha.',
         ),
         const SizedBox(height: 24),
-        if (!_codeSent)
+        if (!_codeSent && _withPassword)
+          AutofillGroup(
+            child: Column(
+              children: [
+                AppTextField(
+                  key: const ValueKey('email'),
+                  controller: _email,
+                  label: 'E-mail',
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [
+                    AutofillHints.email,
+                    AutofillHints.username,
+                  ],
+                  autofocus: true,
+                ),
+                const SizedBox(height: 12),
+                AppTextField(
+                  key: const ValueKey('password'),
+                  controller: _password,
+                  label: 'Senha',
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _passwordSignIn(),
+                ),
+              ],
+            ),
+          )
+        else if (!_codeSent)
           AppTextField(
             key: const ValueKey('email'),
             controller: _email,
@@ -212,10 +263,26 @@ class _LoginState extends ConsumerState<LoginScreen> {
           const Center(child: AppProgress())
         else ...[
           AppButton(
-            label: _codeSent ? 'Entrar' : 'Enviar código',
-            onPressed: _codeSent ? _verify : _sendCode,
+            label: _codeSent || _withPassword ? 'Entrar' : 'Enviar código',
+            onPressed: _codeSent
+                ? _verify
+                : _withPassword
+                ? _passwordSignIn
+                : _sendCode,
           ),
-          if (!_codeSent) ...[
+          if (!_codeSent && Env.isBeta) ...[
+            const SizedBox(height: 8),
+            AppTextButton(
+              label: _withPassword
+                  ? 'Entrar com código por e-mail'
+                  : 'Entrar com senha (beta)',
+              onPressed: () => setState(() {
+                _withPassword = !_withPassword;
+                _error = null;
+              }),
+            ),
+          ],
+          if (!_codeSent && !_withPassword) ...[
             const SizedBox(height: 8),
             AppTextButton(
               label: 'Entrar sem conta, só para marcar',

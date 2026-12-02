@@ -119,6 +119,25 @@ class AuthRepository {
   bool get usedFreeRename =>
       _client?.auth.currentUser?.userMetadata?['free_rename'] == true;
 
+  /// Beta only: signing in with a password set on the account, so test
+  /// accounts skip the e-mail code.
+  Future<void> signInWithPassword(
+    String email,
+    String password, {
+    String? captchaToken,
+  }) async {
+    await _client!.auth.signInWithPassword(
+      email: email.trim(),
+      password: password,
+      captchaToken: captchaToken,
+    );
+  }
+
+  /// Beta only: sets the password used by [signInWithPassword].
+  Future<void> setPassword(String password) async {
+    await _client!.auth.updateUser(UserAttributes(password: password));
+  }
+
   Future<void> signOut() async => _client?.auth.signOut();
 
   /// Deletes the account and its data on the server, then signs out.
