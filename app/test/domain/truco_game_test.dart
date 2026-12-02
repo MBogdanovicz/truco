@@ -406,4 +406,41 @@ void main() {
     expect((strong + weak) / deals, lessThan(0.08));
     expect(weak, greaterThan(0));
   });
+
+  test('the hard bot calls truco before killing, not when leading after', () {
+    var afterKill = 0, total = 0;
+    for (var seed = 0; seed < 40; seed++) {
+      final g = TrucoGame(rules: TrucoRules.paulista, seed: seed);
+      final bots = [
+        for (var s = 0; s < 4; s++)
+          TrucoBot(AiLevel.hard, random: Random(seed * 4 + s)),
+      ];
+      var guard = 0;
+      while (g.phase != GamePhase.gameOver && guard++ < 2000) {
+        if (g.phase == GamePhase.handOver) {
+          g.startNextHand();
+          continue;
+        }
+        final seat = switch (g.phase) {
+          GamePhase.decision || GamePhase.raisePending => g.responder!,
+          _ => g.turn,
+        };
+        final v = g.viewFor(seat);
+        final action = bots[seat].decide(v);
+        if (action is Raise && g.phase == GamePhase.playing) {
+          total++;
+          final last = v.rounds.isEmpty ? null : v.rounds.last;
+          if (v.currentPlays.isEmpty &&
+              last != null &&
+              !last.tied &&
+              last.topSeat == seat) {
+            afterKill++;
+          }
+        }
+        g.apply(action);
+      }
+    }
+    expect(total, greaterThan(20));
+    expect(afterKill / total, lessThan(0.05));
+  });
 }

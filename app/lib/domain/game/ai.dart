@@ -110,24 +110,50 @@ class TrucoBot {
     final ours = v.scoreOf(v.team);
     // No point raising a hand that already wins the game.
     if (ours + v.handValue >= v.rules.targetScore) return false;
+    final leading = v.currentPlays.isEmpty;
+    // About to lead ("tornar") right after killing the last round: at a
+    // real table the truco comes before the kill, almost never after it
+    // (killing first already tells them we're strong).
+    final last = v.rounds.isEmpty ? null : v.rounds.last;
+    final justKilled =
+        leading && last != null && !last.tied && last.topSeat == v.seat;
     switch (level) {
       case AiLevel.easy:
         return _random.nextDouble() < 0.08;
       case AiLevel.medium:
+        if (justKilled) return _random.nextDouble() < 0.01;
         final p = winProbability(v, samples: _samples);
         return p > 0.72 + _noise(0.06) || _random.nextDouble() < 0.03;
       case AiLevel.hard:
-        final p = winProbability(v, samples: _samples);
+        if (justKilled) return _random.nextDouble() < 0.01;
+        // Cards that kill this round: the truco goes before playing one,
+        // judged by how the hand goes after the kill.
+        final top = v.currentPlays.fold<int>(
+          -2,
+          (m, p) => max(m, v.strengthOf(p)),
+        );
+        final killers = [
+          if (!leading)
+            for (final c in v.hand)
+              if (v.strength(c) > top) c,
+        ];
+        var p = winProbability(v, samples: _samples);
+        if (killers.isNotEmpty && v.hand.length > 1) {
+          for (final c in killers) {
+            p = max(p, winProbability(v, samples: _samples, firstCard: c));
+          }
+        }
         // A hand that is all but won: let the other team get excited and
-        // call truco (then raise them), and only ask at the last card.
-        if (p > 0.9 && v.hand.length > 1 && _random.nextDouble() < 0.8) {
-          return false;
+        // call truco (then raise them); ask before the last kill.
+        if (p > 0.9 && v.hand.length > 1) {
+          final lastKill = killers.isNotEmpty && v.hand.length == 2;
+          if (!lastKill && _random.nextDouble() < 0.8) return false;
         }
         // Opening the hand with truco is rarely right: the first round is
         // still a guess. Only at the extremes, and not always: a very
         // strong hand, or a very weak one (a 4-4-4) to passar facão, so
         // an opening truco can't be read as strength.
-        if (v.rounds.isEmpty) {
+        if (v.rounds.isEmpty && leading) {
           if (p > 0.85 + _noise(0.03)) return _random.nextDouble() < 0.35;
           final weak = v.hand.every((c) => v.strength(c) <= 3); // 7 or less
           if (weak) return _random.nextDouble() < 0.3;

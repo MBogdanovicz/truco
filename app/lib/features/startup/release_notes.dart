@@ -134,5 +134,7 @@ const releaseNotes = <ReleaseNote>[
         'cartas do parceiro.',
     'Fim de jogo: uma pausa antes da revanche, para ver a última carta.',
     'Tentos em vez de pontos em todo o app.',
+    'O computador truca antes de matar a carta, como na mesa, e não na '
+        'hora de tornar.',
   ]),
 ];
