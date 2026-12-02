@@ -119,6 +119,8 @@ void main() {
           expect(ctrl.session!.game.phase, isNot(GamePhase.gameOver));
           ctrl.quit();
           await tester.pumpAndSettle();
+          // The hand history writes a moment after the last move.
+          await tester.pump(const Duration(seconds: 2));
         },
       );
     }

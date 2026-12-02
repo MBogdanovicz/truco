@@ -33,6 +33,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Novo marcador'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Novo marcador'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Um aparelho só'));
