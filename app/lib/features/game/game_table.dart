@@ -1009,8 +1009,11 @@ class _SeatBadge extends StatelessWidget {
         ? badge
         : GestureDetector(
             key: ValueKey('persona-$seat'),
-            onTap: () =>
-                showAppToast(context, '${persona.name}: ${persona.blurb}.'),
+            onTap: () => showAppToast(
+              context,
+              '${persona.name} (${persona.level.label.toLowerCase()}): '
+              '${persona.blurb}.',
+            ),
             child: badge,
           );
     final bubble = said == null

@@ -272,12 +272,30 @@ class TrucoBot {
           seat: v.seat,
           roundWinners: [for (final r in v.rounds) r.winner],
         )];
+    // Every card is judged on the same deals of the hidden cards, so the
+    // comparison isn't noise; the usual card wins only a real tie.
+    final seed = _random.nextInt(1 << 30);
+    double chance(Card c) =>
+        winProbability(v, samples: 160, firstCard: c, sampler: Random(seed));
+    // Winning this round ends the hand (the first is ours, or tied): among
+    // cards that do as well, the strongest, to make them spend a manilha
+    // now rather than keep it for the next round.
+    final first = v.rounds.isEmpty ? null : v.rounds.first;
+    final decides =
+        first != null &&
+        (first.tied || first.winner == v.team) &&
+        v.currentPlays.isNotEmpty;
     var best = usual;
-    var bestScore = winProbability(v, samples: 160, firstCard: usual) + 0.04;
+    var bestScore = chance(usual) + (decides ? 0 : 0.005);
     for (final c in hand) {
       if (c == usual) continue;
-      final score = winProbability(v, samples: 160, firstCard: c);
-      if (score > bestScore) {
+      final score = chance(c);
+      final better =
+          score > bestScore + 1e-9 ||
+          (decides &&
+              (score - bestScore).abs() < 1e-9 &&
+              v.strength(c) > v.strength(best));
+      if (better) {
         bestScore = score;
         best = c;
       }
@@ -290,8 +308,14 @@ class TrucoBot {
   /// Chance that this seat's team wins the current hand, estimated by
   /// dealing the unknown cards at random [samples] times and playing the
   /// rest of the hand out with [heuristicPick] for everyone.
-  double winProbability(PlayerView v, {required int samples, Card? firstCard}) {
+  double winProbability(
+    PlayerView v, {
+    required int samples,
+    Card? firstCard,
+    Random? sampler,
+  }) {
     if (samples <= 0) return 0.5;
+    final deals = sampler ?? _random;
     final known = v.knownCards;
     final pool = [
       for (final c in fullDeck)
@@ -308,7 +332,7 @@ class TrucoBot {
         (v.pending?.team == v.team.other || v.lastRaiser == v.team.other);
     var wins = 0.0, total = 0.0;
     for (var i = 0; i < samples; i++) {
-      pool.shuffle(_random);
+      pool.shuffle(deals);
       var k = 0;
       final hands = List<List<int>>.generate(4, (s) {
         if (s == v.seat) return [for (final c in v.hand) v.strength(c)];
