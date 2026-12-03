@@ -23,9 +23,13 @@ class SavedHandsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final games = ref.watch(handHistoryProvider);
+    final all = ref.watch(handHistoryProvider);
+    final games = [
+      for (final g in all)
+        if (!g.botOnly) g,
+    ];
     final marked = [
-      for (final g in games)
+      for (final g in all)
         for (final m in g.marks) (g, m),
     ];
     return AppScaffold(

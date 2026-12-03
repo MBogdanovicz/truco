@@ -3,13 +3,23 @@ import 'dart:math';
 import 'personas.dart';
 
 enum AiTournamentFormat {
-  knockout('Mata-mata', 'Semifinal e final.'),
+  knockout('Mata-mata', 'Perdeu, está fora.'),
+  doubleElimination(
+    'Mata-mata com repescagem',
+    'Quem perde uma vez ainda tem chance; fora só com duas derrotas.',
+  ),
   roundRobin('Todos contra todos', 'Cada dupla joga com todas as outras.');
 
   const AiTournamentFormat(this.label, this.blurb);
   final String label;
   final String blurb;
+
+  /// Has a final (its series may be longer).
+  bool get hasFinal => this != AiTournamentFormat.roundRobin;
 }
+
+/// "Partida única", "Melhor de 3"…
+String aiBestOfLabel(int n) => n <= 1 ? 'Partida única' : 'Melhor de $n';
 
 /// A pair at the table. Team 0 is the person and their partner.
 class AiTeam {
@@ -26,63 +36,127 @@ class AiTeam {
       AiTeam((j['p']! as List).cast<String>());
 }
 
-/// One game to 12 between two teams (indexes in [AiTournament.teams]).
+/// Where a team of a match comes from: the winner or the loser of another
+/// match (by index), or the first grand final ("reset": the second final,
+/// played only if the team from the repescagem wins the first).
+class AiSource {
+  const AiSource({required this.match, this.loser = false, this.reset = false});
+
+  final int match;
+  final bool loser;
+  final bool reset;
+
+  Map<String, Object?> toJson() => {
+    'm': match,
+    if (loser) 'l': true,
+    if (reset) 'r': true,
+  };
+  static AiSource fromJson(Map<String, Object?> j) => AiSource(
+    match: (j['m']! as num).toInt(),
+    loser: j['l'] == true,
+    reset: j['r'] == true,
+  );
+}
+
+enum AiBracket { main, losers, finals }
+
+/// A series (one game or best of 3/5) between two teams (indexes in
+/// [AiTournament.teams]).
 class AiMatch {
   const AiMatch({
     required this.round,
-    required this.a,
-    required this.b,
-    this.scoreA,
-    this.scoreB,
-    this.gameId,
+    this.a,
+    this.b,
+    this.bracket = AiBracket.main,
+    this.sources = const [null, null],
+    this.bestOf = 1,
+    this.games = const [],
+    this.skipped = false,
   });
 
+  /// Order of play (double elimination: losers' rounds after 100, finals
+  /// after 200).
   final int round;
   final int? a;
   final int? b;
-  final int? scoreA;
-  final int? scoreB;
+  final AiBracket bracket;
+  final List<AiSource?> sources;
+  final int bestOf;
 
-  /// The game in "Mãos salvas", to watch it again.
-  final String? gameId;
+  /// Games played: (score of a, score of b, saved game id).
+  final List<({int a, int b, String? gameId})> games;
 
-  bool get played => scoreA != null && scoreB != null;
+  /// The second grand final when it isn't needed.
+  final bool skipped;
+
+  int get need => bestOf ~/ 2 + 1;
+  int get winsA => games.where((g) => g.a > g.b).length;
+  int get winsB => games.where((g) => g.b > g.a).length;
+  bool get played => skipped || winsA >= need || winsB >= need;
   bool get ready => a != null && b != null && !played;
   bool get mine => a == 0 || b == 0;
-  int? get winner => !played ? null : (scoreA! > scoreB! ? a : b);
-  int? get loser => !played ? null : (scoreA! > scoreB! ? b : a);
+  int? get winner => skipped || !played ? null : (winsA >= need ? a : b);
+  int? get loser => skipped || !played ? null : (winsA >= need ? b : a);
+
+  /// The series so far, e.g. "12 × 7" or "2 × 1 (12 × 7, 5 × 12, 12 × 9)".
+  String get scoreLine {
+    if (games.isEmpty) return '';
+    final list = [for (final g in games) '${g.a} × ${g.b}'];
+    return bestOf <= 1 ? list.single : '$winsA × $winsB (${list.join(', ')})';
+  }
 
   AiMatch copyWith({
     int? a,
     int? b,
-    int? scoreA,
-    int? scoreB,
-    String? gameId,
+    List<({int a, int b, String? gameId})>? games,
+    bool? skipped,
   }) => AiMatch(
     round: round,
     a: a ?? this.a,
     b: b ?? this.b,
-    scoreA: scoreA ?? this.scoreA,
-    scoreB: scoreB ?? this.scoreB,
-    gameId: gameId ?? this.gameId,
+    bracket: bracket,
+    sources: sources,
+    bestOf: bestOf,
+    games: games ?? this.games,
+    skipped: skipped ?? this.skipped,
   );
 
   Map<String, Object?> toJson() => {
     'r': round,
     'a': a,
     'b': b,
-    'sa': scoreA,
-    'sb': scoreB,
-    'g': gameId,
+    if (bracket != AiBracket.main) 'k': bracket.name,
+    if (sources.any((s) => s != null))
+      's': [for (final s in sources) s?.toJson()],
+    if (bestOf != 1) 'bo': bestOf,
+    if (games.isNotEmpty)
+      'g': [
+        for (final g in games) {'a': g.a, 'b': g.b, 'id': g.gameId},
+      ],
+    if (skipped) 'x': true,
   };
 
   static AiMatch fromJson(Map<String, Object?> j) => AiMatch(
     round: (j['r']! as num).toInt(),
     a: (j['a'] as num?)?.toInt(),
     b: (j['b'] as num?)?.toInt(),
-    scoreA: (j['sa'] as num?)?.toInt(),
-    scoreB: (j['sb'] as num?)?.toInt(),
-    gameId: j['g'] as String?,
+    bracket: AiBracket.values.asNameMap()[j['k']] ?? AiBracket.main,
+    sources: [
+      for (final s in (j['s'] as List?) ?? const [null, null])
+        s == null
+            ? null
+            : AiSource.fromJson((s as Map).cast<String, Object?>()),
+    ],
+    bestOf: (j['bo'] as num?)?.toInt() ?? 1,
+    games: [
+      for (final g in (j['g'] as List?) ?? const [])
+        (
+          a: ((g as Map)['a']! as num).toInt(),
+          b: (g['b']! as num).toInt(),
+          gameId: g['id'] as String?,
+        ),
+    ],
+    skipped: j['x'] == true,
   );
 }
 
@@ -117,6 +191,8 @@ class AiTournament {
     required String partner,
     required Random random,
     int? teamCount,
+    int bestOf = 1,
+    int finalBestOf = 1,
   }) {
     final others = [
       for (final p in personas)
@@ -130,101 +206,259 @@ class AiTournament {
     ];
     // Seeds in a random order, so the first opponent changes.
     final order = [for (var i = 0; i < size; i++) i]..shuffle(random);
-    final matches = <AiMatch>[];
-    switch (format) {
-      case AiTournamentFormat.knockout:
-        for (var i = 0; i < size; i += 2) {
-          matches.add(AiMatch(round: 1, a: order[i], b: order[i + 1]));
-        }
-        var round = 2;
-        for (var n = size ~/ 4; n >= 1; n ~/= 2) {
-          for (var i = 0; i < n; i++) {
-            matches.add(AiMatch(round: round, a: null, b: null));
-          }
-          round++;
-        }
-      case AiTournamentFormat.roundRobin:
-        // Circle method: one team stays, the others turn.
-        final ring = [...order];
-        for (var r = 1; r < size; r++) {
-          for (var i = 0; i < size ~/ 2; i++) {
-            matches.add(AiMatch(round: r, a: ring[i], b: ring[size - 1 - i]));
-          }
-          ring.insert(1, ring.removeLast());
-        }
-    }
-    return AiTournament(id: id, format: format, teams: teams, matches: matches);
+    final matches = switch (format) {
+      AiTournamentFormat.knockout => _knockout(order, bestOf, finalBestOf),
+      AiTournamentFormat.doubleElimination => _double(
+        order,
+        bestOf,
+        finalBestOf,
+      ),
+      AiTournamentFormat.roundRobin => _roundRobin(order, bestOf),
+    };
+    return AiTournament(
+      id: id,
+      format: format,
+      teams: teams,
+      matches: matches,
+    )._resolve();
   }
 
-  int get rounds => matches.map((m) => m.round).reduce(max);
+  static List<AiMatch> _knockout(List<int> order, int bestOf, int finalBo) {
+    final out = <AiMatch>[];
+    var prev = <int>[];
+    for (var i = 0; i < order.length; i += 2) {
+      prev.add(out.length);
+      out.add(AiMatch(round: 1, a: order[i], b: order[i + 1], bestOf: bestOf));
+    }
+    var round = 2;
+    while (prev.length > 1) {
+      final next = <int>[];
+      for (var i = 0; i < prev.length; i += 2) {
+        next.add(out.length);
+        out.add(
+          AiMatch(
+            round: round,
+            sources: [
+              AiSource(match: prev[i]),
+              AiSource(match: prev[i + 1]),
+            ],
+            bestOf: prev.length == 2 ? finalBo : bestOf,
+          ),
+        );
+      }
+      prev = next;
+      round++;
+    }
+    return out;
+  }
+
+  /// The same bracket as the online repescagem: losing twice is out, and
+  /// the grand final is played again if the team from the repescagem wins.
+  static List<AiMatch> _double(List<int> order, int bestOf, int finalBo) {
+    final out = <AiMatch>[];
+    int add(AiMatch m) {
+      out.add(m);
+      return out.length - 1;
+    }
+
+    final wb = <List<int>>[
+      [
+        for (var i = 0; i < order.length; i += 2)
+          add(AiMatch(round: 1, a: order[i], b: order[i + 1], bestOf: bestOf)),
+      ],
+    ];
+    final k = (log(order.length) / ln2).round();
+    for (var r = 2; r <= k; r++) {
+      final prev = wb[r - 2];
+      wb.add([
+        for (var i = 0; i < prev.length ~/ 2; i++)
+          add(
+            AiMatch(
+              round: r,
+              sources: [
+                AiSource(match: prev[2 * i]),
+                AiSource(match: prev[2 * i + 1]),
+              ],
+              bestOf: bestOf,
+            ),
+          ),
+      ]);
+    }
+    var lr = 1;
+    var lb = [
+      for (var i = 0; i < wb[0].length ~/ 2; i++)
+        add(
+          AiMatch(
+            round: 100 + lr,
+            bracket: AiBracket.losers,
+            sources: [
+              AiSource(match: wb[0][2 * i], loser: true),
+              AiSource(match: wb[0][2 * i + 1], loser: true),
+            ],
+            bestOf: bestOf,
+          ),
+        ),
+    ];
+    for (var j = 1; j <= k - 1; j++) {
+      lr++;
+      final down = wb[j];
+      lb = [
+        for (var i = 0; i < lb.length; i++)
+          add(
+            AiMatch(
+              round: 100 + lr,
+              bracket: AiBracket.losers,
+              sources: [
+                AiSource(match: lb[i]),
+                AiSource(
+                  match: j.isOdd ? down[down.length - 1 - i] : down[i],
+                  loser: true,
+                ),
+              ],
+              bestOf: bestOf,
+            ),
+          ),
+      ];
+      if (j < k - 1) {
+        lr++;
+        lb = [
+          for (var i = 0; i < lb.length ~/ 2; i++)
+            add(
+              AiMatch(
+                round: 100 + lr,
+                bracket: AiBracket.losers,
+                sources: [
+                  AiSource(match: lb[2 * i]),
+                  AiSource(match: lb[2 * i + 1]),
+                ],
+                bestOf: bestOf,
+              ),
+            ),
+        ];
+      }
+    }
+    final grand = add(
+      AiMatch(
+        round: 200,
+        bracket: AiBracket.finals,
+        sources: [
+          AiSource(match: wb[k - 1][0]),
+          AiSource(match: lb[0]),
+        ],
+        bestOf: finalBo,
+      ),
+    );
+    add(
+      AiMatch(
+        round: 201,
+        bracket: AiBracket.finals,
+        sources: [
+          AiSource(match: grand, reset: true),
+          AiSource(match: grand, reset: true),
+        ],
+        bestOf: finalBo,
+      ),
+    );
+    return out;
+  }
+
+  static List<AiMatch> _roundRobin(List<int> order, int bestOf) {
+    final size = order.length;
+    final ring = [...order];
+    final out = <AiMatch>[];
+    for (var r = 1; r < size; r++) {
+      for (var i = 0; i < size ~/ 2; i++) {
+        out.add(
+          AiMatch(round: r, a: ring[i], b: ring[size - 1 - i], bestOf: bestOf),
+        );
+      }
+      ring.insert(1, ring.removeLast());
+    }
+    return out;
+  }
+
+  /// Fills the teams that earlier results decide, and skips the second
+  /// grand final when the first one was won from the winners' side.
+  AiTournament _resolve() {
+    final list = [...matches];
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var i = 0; i < list.length; i++) {
+        final m = list[i];
+        if (m.played) continue;
+        final s0 = m.sources[0], s1 = m.sources[1];
+        if (s0 != null && s0.reset) {
+          final g = list[s0.match];
+          if (!g.played) continue;
+          // The first final's winner came from the winners' side (a): done.
+          if (g.winner == g.a) {
+            list[i] = m.copyWith(skipped: true);
+            changed = true;
+          } else if (m.a == null) {
+            list[i] = m.copyWith(a: g.a, b: g.b);
+            changed = true;
+          }
+          continue;
+        }
+        int? from(AiSource? s) {
+          if (s == null) return null;
+          final src = list[s.match];
+          return s.loser ? src.loser : src.winner;
+        }
+
+        final a = m.a ?? from(s0), b = m.b ?? from(s1);
+        if (a != m.a || b != m.b) {
+          list[i] = m.copyWith(a: a, b: b);
+          changed = true;
+        }
+      }
+    }
+    return AiTournament(id: id, format: format, teams: teams, matches: list);
+  }
 
   bool get finished => matches.every((m) => m.played);
 
-  /// The round being played: the first with a game still to play.
-  int get currentRound =>
-      matches.where((m) => !m.played).map((m) => m.round).fold(rounds, min);
-
-  /// The person's next game, if any.
+  /// The person's next series, if any: the first one ready, in order.
   int? get myNextMatch {
-    for (var i = 0; i < matches.length; i++) {
-      final m = matches[i];
-      if (m.ready && m.mine && m.round == currentRound) return i;
+    if (eliminated) return null;
+    final order = [for (var i = 0; i < matches.length; i++) i]
+      ..sort((x, y) => matches[x].round.compareTo(matches[y].round));
+    for (final i in order) {
+      if (matches[i].ready && matches[i].mine) return i;
     }
     return null;
   }
 
-  /// Computer-only games that can be played now.
+  /// Computer-only series that can be played now.
   List<int> get botMatchesReady => [
     for (var i = 0; i < matches.length; i++)
-      if (matches[i].ready &&
-          !matches[i].mine &&
-          matches[i].round == currentRound)
-        i,
+      if (matches[i].ready && !matches[i].mine) i,
   ];
 
-  /// The person is out (knockout).
-  bool get eliminated =>
-      format == AiTournamentFormat.knockout &&
-      matches.any((m) => m.mine && m.played && m.loser == 0);
-
-  AiTournament record(int index, int scoreA, int scoreB, {String? gameId}) {
-    final list = [...matches];
-    list[index] = list[index].copyWith(
-      scoreA: scoreA,
-      scoreB: scoreB,
-      gameId: gameId,
-    );
-    final t = AiTournament(id: id, format: format, teams: teams, matches: list);
-    return t._advanceKnockout();
+  /// The person is out (knockout: one loss; repescagem: two).
+  bool get eliminated {
+    final losses = matches.where((m) => m.played && m.loser == 0).length;
+    return switch (format) {
+      AiTournamentFormat.knockout => losses >= 1,
+      AiTournamentFormat.doubleElimination => losses >= 2,
+      AiTournamentFormat.roundRobin => false,
+    };
   }
 
-  /// Winners move to the next round's empty slots.
-  AiTournament _advanceKnockout() {
-    if (format != AiTournamentFormat.knockout) return this;
+  /// One game of a series, [scoreA] for its team a.
+  AiTournament record(int index, int scoreA, int scoreB, {String? gameId}) {
     final list = [...matches];
-    for (var r = 2; r <= rounds; r++) {
-      final prev = [
-        for (final m in list)
-          if (m.round == r - 1) m,
-      ];
-      final idx = [
-        for (var i = 0; i < list.length; i++)
-          if (list[i].round == r) i,
-      ];
-      for (var k = 0; k < idx.length; k++) {
-        final w1 = prev[2 * k].winner, w2 = prev[2 * k + 1].winner;
-        final m = list[idx[k]];
-        list[idx[k]] = AiMatch(
-          round: r,
-          a: w1,
-          b: w2,
-          scoreA: m.scoreA,
-          scoreB: m.scoreB,
-          gameId: m.gameId,
-        );
-      }
-    }
-    return AiTournament(id: id, format: format, teams: teams, matches: list);
+    final m = list[index];
+    list[index] = m.copyWith(
+      games: [...m.games, (a: scoreA, b: scoreB, gameId: gameId)],
+    );
+    return AiTournament(
+      id: id,
+      format: format,
+      teams: teams,
+      matches: list,
+    )._resolve();
   }
 
   /// Round robin: wins first, then the balance of tentos.
@@ -233,17 +467,19 @@ class AiTournament {
       for (var t = 0; t < teams.length; t++)
         (team: t, played: 0, wins: 0, balance: 0),
     ];
-    for (final m in matches.where((m) => m.played)) {
-      for (final (team, ours, theirs) in [
-        (m.a!, m.scoreA!, m.scoreB!),
-        (m.b!, m.scoreB!, m.scoreA!),
+    for (final m in matches.where((m) => m.played && !m.skipped)) {
+      final ours = m.games.fold(0, (s, g) => s + g.a);
+      final theirs = m.games.fold(0, (s, g) => s + g.b);
+      for (final (team, plus, minus, won) in [
+        (m.a!, ours, theirs, m.winner == m.a),
+        (m.b!, theirs, ours, m.winner == m.b),
       ]) {
         final r = rows[team];
         rows[team] = (
           team: team,
           played: r.played + 1,
-          wins: r.wins + (ours > theirs ? 1 : 0),
-          balance: r.balance + ours - theirs,
+          wins: r.wins + (won ? 1 : 0),
+          balance: r.balance + plus - minus,
         );
       }
     }
@@ -257,28 +493,37 @@ class AiTournament {
   int? get champion {
     if (!finished) return null;
     return switch (format) {
-      AiTournamentFormat.knockout => matches.last.winner,
       AiTournamentFormat.roundRobin => standings.first.team,
+      AiTournamentFormat.knockout => matches.last.winner,
+      AiTournamentFormat.doubleElimination =>
+        matches.last.skipped
+            ? matches[matches.length - 2].winner
+            : matches.last.winner,
     };
   }
 
   Map<String, Object?> toJson() => {
+    'v': 2,
     'id': id,
     'f': format.name,
     't': [for (final t in teams) t.toJson()],
     'm': [for (final m in matches) m.toJson()],
   };
 
-  static AiTournament fromJson(Map<String, Object?> j) => AiTournament(
-    id: j['id']! as String,
-    format: AiTournamentFormat.values.byName(j['f']! as String),
-    teams: [
-      for (final t in j['t']! as List)
-        AiTeam.fromJson((t as Map).cast<String, Object?>()),
-    ],
-    matches: [
-      for (final m in j['m']! as List)
-        AiMatch.fromJson((m as Map).cast<String, Object?>()),
-    ],
-  );
+  /// Null for a tournament saved by an older version (started over).
+  static AiTournament? fromJson(Map<String, Object?> j) {
+    if (j['v'] != 2) return null;
+    return AiTournament(
+      id: j['id']! as String,
+      format: AiTournamentFormat.values.byName(j['f']! as String),
+      teams: [
+        for (final t in j['t']! as List)
+          AiTeam.fromJson((t as Map).cast<String, Object?>()),
+      ],
+      matches: [
+        for (final m in j['m']! as List)
+          AiMatch.fromJson((m as Map).cast<String, Object?>()),
+      ],
+    );
+  }
 }

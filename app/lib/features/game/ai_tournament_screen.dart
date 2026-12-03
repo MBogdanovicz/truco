@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +28,14 @@ class AiTournamentScreen extends ConsumerStatefulWidget {
 class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
   AiTournamentFormat _format = AiTournamentFormat.knockout;
   int _teams = 4;
+  int _bestOf = 1;
+  int _finalBestOf = 1;
+
+  static const _series = {
+    1: 'Partida única',
+    3: 'Melhor de 3',
+    5: 'Melhor de 5',
+  };
 
   /// Null: not chosen yet; [_random]: drawn when the tournament starts.
   String? _partner;
@@ -125,22 +135,67 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
-            child: AppSegmented<AiTournamentFormat>(
-              segments: {for (final f in AiTournamentFormat.values) f: f.label},
-              value: _format,
-              onChanged: (f) => setState(() => _format = f),
+            child: AppSegmented<bool>(
+              segments: const {false: 'Mata-mata', true: 'Todos contra todos'},
+              value: _format == AiTournamentFormat.roundRobin,
+              onChanged: (rr) => setState(
+                () => _format = rr
+                    ? AiTournamentFormat.roundRobin
+                    : AiTournamentFormat.knockout,
+              ),
             ),
           ),
+          if (_format != AiTournamentFormat.roundRobin)
+            AppTile(
+              title: 'Repescagem',
+              subtitle: 'Quem perde uma vez ainda tem chance.',
+              trailing: AppSwitch(
+                value: _format == AiTournamentFormat.doubleElimination,
+                onChanged: (v) => setState(
+                  () => _format = v
+                      ? AiTournamentFormat.doubleElimination
+                      : AiTournamentFormat.knockout,
+                ),
+              ),
+            ),
+          const AppTile(title: 'Cada jogo'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: AppSegmented<int>(
+              segments: _series,
+              value: _bestOf,
+              onChanged: (v) => setState(() {
+                if (_finalBestOf == _bestOf) _finalBestOf = v;
+                _bestOf = v;
+              }),
+            ),
+          ),
+          if (_format.hasFinal) ...[
+            const AppTile(title: 'A final'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: AppSegmented<int>(
+                segments: _series,
+                value: _finalBestOf,
+                onChanged: (v) => setState(() => _finalBestOf = v),
+              ),
+            ),
+          ],
         ],
       ),
       if (AiTournament.maxTeams >= 8)
         AppSection(
           header: 'Duplas',
-          footer: _format == AiTournamentFormat.knockout
-              ? (_teams == 4
-                    ? 'Semifinal e final: até 2 jogos seus.'
-                    : 'Quartas, semifinal e final: até 3 jogos seus.')
-              : 'Você joga contra todas as outras: ${_teams - 1} jogos.',
+          footer: switch (_format) {
+            AiTournamentFormat.knockout =>
+              _teams == 4
+                  ? 'Semifinal e final.'
+                  : 'Quartas, semifinal e final.',
+            AiTournamentFormat.doubleElimination =>
+              'Chave principal, repescagem e a grande final.',
+            AiTournamentFormat.roundRobin =>
+              'Você enfrenta todas as outras: ${_teams - 1} confrontos.',
+          },
           children: [
             Padding(
               padding: const EdgeInsets.all(12),
@@ -195,6 +250,8 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
                         ? (personas.toList()..shuffle()).first.name
                         : _partner!,
                     teams: _teams,
+                    bestOf: _bestOf,
+                    finalBestOf: _format.hasFinal ? _finalBestOf : _bestOf,
                   ),
       ),
       const SizedBox(height: 24),
@@ -209,11 +266,64 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
       ? t.teams[0].name(me: 'Você')
       : t.teams[i].name();
 
-  String _roundLabel(AiTournament t, int r) {
-    if (t.format == AiTournamentFormat.roundRobin) return 'Rodada $r';
-    if (r == t.rounds) return 'Final';
-    if (r == t.rounds - 1) return 'Semifinal';
-    return 'Quartas de final';
+  String _roundLabel(AiTournament t, AiMatch m) {
+    if (t.format == AiTournamentFormat.roundRobin) return 'Rodada ${m.round}';
+    switch (m.bracket) {
+      case AiBracket.finals:
+        return m.round == 200 ? 'Grande final' : 'Grande final (revanche)';
+      case AiBracket.losers:
+        return 'Repescagem, rodada ${m.round - 100}';
+      case AiBracket.main:
+        final last = t.matches
+            .where((x) => x.bracket == AiBracket.main)
+            .map((x) => x.round)
+            .reduce(max);
+        final prefix = t.format == AiTournamentFormat.doubleElimination
+            ? 'Chave principal: '
+            : '';
+        if (m.round == last) {
+          return t.format == AiTournamentFormat.doubleElimination
+              ? '${prefix}final'
+              : 'Final';
+        }
+        if (m.round == last - 1) return '${prefix}semifinal';
+        return '${prefix}quartas de final';
+    }
+  }
+
+  /// Series in play order, grouped by round (and bracket).
+  List<List<int>> _groups(AiTournament t) {
+    final order = [for (var i = 0; i < t.matches.length; i++) i]
+      ..sort((x, y) => t.matches[x].round.compareTo(t.matches[y].round));
+    final groups = <List<int>>[];
+    for (final i in order) {
+      if (t.matches[i].skipped) continue;
+      if (groups.isNotEmpty &&
+          t.matches[groups.last.first].round == t.matches[i].round) {
+        groups.last.add(i);
+      } else {
+        groups.add([i]);
+      }
+    }
+    return groups;
+  }
+
+  Widget _matchTile(AiTournament t, AiMatch m, ThemeData theme) {
+    final lastGame = m.games.isEmpty ? null : m.games.last.gameId;
+    return AppTile(
+      title: '${_teamName(t, m.a)} × ${_teamName(t, m.b)}',
+      subtitle: [
+        if (m.bestOf > 1) aiBestOfLabel(m.bestOf),
+        if (m.games.isNotEmpty) m.scoreLine,
+        if (!m.played) m.mine ? 'Sua vez' : 'Ainda não jogada',
+        if (lastGame != null) 'toque para rever',
+      ].join(' · '),
+      leading: Icon(
+        m.mine ? Icons.person : Icons.smart_toy_outlined,
+        color: m.played && m.winner == 0 ? AppColors.felt : theme.disabledColor,
+      ),
+      onTap: lastGame == null ? null : () => _watch(lastGame),
+    );
   }
 
   void _watch(String gameId) => Navigator.of(
@@ -254,8 +364,10 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
           padding: const EdgeInsets.only(bottom: 16),
           child: AppButton(
             label:
-                'Jogar: ${_teamName(t, 0)} contra '
-                '${_teamName(t, t.matches[mine].a == 0 ? t.matches[mine].b : t.matches[mine].a)}',
+                '${t.matches[mine].games.isEmpty ? 'Jogar' : 'Próximo jogo'}: '
+                '${_teamName(t, 0)} contra '
+                '${_teamName(t, t.matches[mine].a == 0 ? t.matches[mine].b : t.matches[mine].a)}'
+                '${t.matches[mine].bestOf > 1 ? ' (${aiBestOfLabel(t.matches[mine].bestOf).toLowerCase()}, ${t.matches[mine].scoreLine.isEmpty ? '0 × 0' : t.matches[mine].scoreLine.split(' (').first})' : ''}',
             onPressed: () => _playMine(t, mine),
           ),
         ),
@@ -285,27 +397,12 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
               ),
           ],
         ),
-      for (var r = 1; r <= t.rounds; r++)
+      for (final group in _groups(t))
         AppSection(
-          header: _roundLabel(t, r),
+          header: _roundLabel(t, t.matches[group.first]),
           children: [
-            for (final m in t.matches.where((m) => m.round == r))
-              AppTile(
-                title: '${_teamName(t, m.a)} × ${_teamName(t, m.b)}',
-                subtitle: m.played
-                    ? '${m.scoreA} × ${m.scoreB}'
-                          '${m.gameId == null ? '' : ' · toque para rever'}'
-                    : m.mine
-                    ? 'Sua partida'
-                    : 'Ainda não jogada',
-                leading: Icon(
-                  m.mine ? Icons.person : Icons.smart_toy_outlined,
-                  color: m.played && m.winner == 0
-                      ? AppColors.felt
-                      : theme.disabledColor,
-                ),
-                onTap: m.gameId == null ? null : () => _watch(m.gameId!),
-              ),
+            for (final i in group)
+              if (!t.matches[i].skipped) _matchTile(t, t.matches[i], theme),
           ],
         ),
       if (champion != null)
