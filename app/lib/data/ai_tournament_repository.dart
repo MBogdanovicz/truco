@@ -88,12 +88,13 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
     }
   }
 
-  void start(AiTournamentFormat format, String partner) {
+  void start(AiTournamentFormat format, String partner, {int? teams}) {
     state = AiTournament.create(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       format: format,
       partner: partner,
       random: _random,
+      teamCount: teams,
     );
     _save();
   }

@@ -9,7 +9,7 @@ import 'package:truco/domain/game/truco_game.dart';
 void main() {
   test('three players per level, drawn without repeats', () {
     for (final level in AiLevel.values) {
-      expect(personasOf(level), hasLength(3));
+      expect(personasOf(level), hasLength(6));
     }
     final r = Random(1);
     for (var i = 0; i < 50; i++) {

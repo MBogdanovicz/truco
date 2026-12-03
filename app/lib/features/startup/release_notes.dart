@@ -153,4 +153,9 @@ const releaseNotes = <ReleaseNote>[
         'para quem trucou no escuro (quem trucou vendo carta perde). Na mão '
         'de onze toda embuchada, leva quem não está com 11.',
   ]),
+  ReleaseNote(13, [
+    'Nove jogadores novos no computador: Biba, Rugilo, Bean, Satrustegue, '
+        'Roy, Índio, Cido, Gidalte e Damian. Agora são seis em cada nível.',
+    'Torneio contra o computador com 4 ou 8 duplas.',
+  ]),
 ];

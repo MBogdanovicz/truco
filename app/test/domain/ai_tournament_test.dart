@@ -29,6 +29,7 @@ void main() {
       format: AiTournamentFormat.knockout,
       partner: 'Bia',
       random: Random(1),
+      teamCount: 4,
     );
     expect(t.teams, hasLength(4));
     expect(t.teams[0].players, ['Bia']);
@@ -49,6 +50,7 @@ void main() {
       format: AiTournamentFormat.roundRobin,
       partner: 'Marta',
       random: Random(2),
+      teamCount: 4,
     );
     expect(t.rounds, 3);
     final pairs = {
@@ -80,5 +82,20 @@ void main() {
       r.game.session().game.scores.values.reduce(max),
       greaterThanOrEqualTo(12),
     );
+  });
+
+  test('8 teams: quarterfinals, all different people', () {
+    final t = AiTournament.create(
+      id: '4',
+      format: AiTournamentFormat.knockout,
+      partner: 'Cido',
+      random: Random(4),
+      teamCount: 8,
+    );
+    expect(t.teams, hasLength(8));
+    expect({for (final team in t.teams) ...team.players}, hasLength(15));
+    expect(t.matches, hasLength(7));
+    expect(t.rounds, 3);
+    expect(playAll(t, iWin: true).champion, 0);
   });
 }

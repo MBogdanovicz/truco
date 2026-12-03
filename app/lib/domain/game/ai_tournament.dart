@@ -105,7 +105,7 @@ class AiTournament {
   final List<AiMatch> matches;
 
   /// How many teams fit with the players there are (the person's partner
-  /// is one of them): 4 now, 8 once there are 15 players.
+  /// is one of them): 8 once there are 15 players, otherwise 4.
   static int get maxTeams {
     final pairs = 1 + (personas.length - 1) ~/ 2;
     return pairs >= 8 ? 8 : 4;
@@ -116,12 +116,13 @@ class AiTournament {
     required AiTournamentFormat format,
     required String partner,
     required Random random,
+    int? teamCount,
   }) {
     final others = [
       for (final p in personas)
         if (p.name != partner) p.name,
     ]..shuffle(random);
-    final size = maxTeams;
+    final size = teamCount == null ? maxTeams : min(teamCount, maxTeams);
     final teams = [
       AiTeam([partner]),
       for (var i = 0; i < size - 1; i++)

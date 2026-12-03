@@ -25,6 +25,7 @@ class AiTournamentScreen extends ConsumerStatefulWidget {
 
 class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
   AiTournamentFormat _format = AiTournamentFormat.knockout;
+  int _teams = 4;
 
   /// Null: not chosen yet; [_random]: drawn when the tournament starts.
   String? _partner;
@@ -114,7 +115,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
         child: Text(
           'Você e um parceiro à sua escolha contra duplas formadas pelos '
           'outros jogadores do computador. Tudo neste aparelho, sem precisar '
-          'de internet. ${AiTournament.maxTeams} duplas.',
+          'de internet.',
           style: theme.textTheme.bodyMedium,
         ),
       ),
@@ -132,6 +133,25 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
           ),
         ],
       ),
+      if (AiTournament.maxTeams >= 8)
+        AppSection(
+          header: 'Duplas',
+          footer: _format == AiTournamentFormat.knockout
+              ? (_teams == 4
+                    ? 'Semifinal e final: até 2 jogos seus.'
+                    : 'Quartas, semifinal e final: até 3 jogos seus.')
+              : 'Você joga contra todas as outras: ${_teams - 1} jogos.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: AppSegmented<int>(
+                segments: const {4: '4 duplas', 8: '8 duplas'},
+                value: _teams,
+                onChanged: (t) => setState(() => _teams = t),
+              ),
+            ),
+          ],
+        ),
       AppSection(
         header: 'Seu parceiro',
         footer: 'Os outros formam as duplas adversárias, sorteadas.',
@@ -174,6 +194,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
                     _partner == _random
                         ? (personas.toList()..shuffle()).first.name
                         : _partner!,
+                    teams: _teams,
                   ),
       ),
       const SizedBox(height: 24),
