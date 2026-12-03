@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/ads.dart';
+import '../../data/ai_tournament_repository.dart';
+import '../../domain/game/ai_tournament.dart';
 import '../../data/hand_history.dart';
 import '../../domain/game/truco_game.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
@@ -53,6 +55,13 @@ class GameTableScreen extends ConsumerWidget {
       );
     }
     final tournament = ctrl.inAiTournament;
+    // A best-of series still open: the next game starts from here.
+    final matchIndex = ctrl.aiTournamentMatch;
+    final ai = ref.watch(aiTournamentProvider);
+    final series = matchIndex == null || ai == null
+        ? null
+        : ai.matches[matchIndex];
+    final seriesGoesOn = series != null && series.bestOf > 1 && !series.played;
     void leave() {
       ctrl.quit();
       context.go(tournament ? '/jogo/torneio-ia' : '/');
@@ -82,16 +91,20 @@ class GameTableScreen extends ConsumerWidget {
           skipShow: ctrl.skipShow,
           suggest: ctrl.suggest,
           signal: ctrl.signal,
-          onRematch: tournament
+          onRematch: tournament && !seriesGoesOn
               ? null
               : () async {
                   await Ads.beforeGame(ref);
                   ctrl.rematch();
                 },
-          gameOverExtra: tournament
-              ? 'O resultado já está no torneio. Toque em Sair para voltar '
-                    'à chave.'
-              : null,
+          rematchLabel: seriesGoesOn ? 'Próxima partida' : 'Revanche',
+          gameOverExtra: !tournament
+              ? null
+              : seriesGoesOn
+              ? 'Série: ${series.scoreLine.split(' (').first}. '
+                    '${aiBestOfLabel(series.bestOf)}.'
+              : 'O resultado já está no torneio. Toque em Sair para voltar '
+                    'à chave.',
           onMark: () => _toggleMark(context, ctrl),
           marked: ctrl.currentHandMarked,
         ),
