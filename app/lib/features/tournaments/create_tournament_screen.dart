@@ -29,7 +29,11 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
   int _finalBestOf = 1;
   bool _shutoutEnds = false;
 
-  bool get _hasSeries => _bestOf > 1 || (_format.hasFinal && _finalBestOf > 1);
+  /// "12 × 0 elimina" only in a bracket: in a round robin the table counts
+  /// wins, and a series cut short would cost the team that won it.
+  bool get _hasSeries =>
+      _format != TournamentFormat.roundRobin &&
+      (_bestOf > 1 || (_format.hasFinal && _finalBestOf > 1));
   bool _slow = false;
   int _roundDays = 2;
   int _slowDays = 1;

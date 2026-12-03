@@ -248,9 +248,9 @@ class AiTournament {
       ),
       AiTournamentFormat.roundRobin => _roundRobin(order, bestOf),
     };
-    final matches = [
-      for (final m in built) shutoutEnds ? m.withShutoutRule() : m,
-    ];
+    // Never in a round robin: the table counts wins.
+    final shutout = shutoutEnds && format != AiTournamentFormat.roundRobin;
+    final matches = [for (final m in built) shutout ? m.withShutoutRule() : m];
     return AiTournament(
       id: id,
       format: format,

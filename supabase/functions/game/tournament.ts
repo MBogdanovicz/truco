@@ -350,7 +350,9 @@ export class Tournaments {
         max_teams: max,
         best_of: bestOf,
         final_best_of: finalBestOf,
-        shutout_ends: body.shutoutEnds === true && (bestOf > 1 || finalBestOf > 1),
+        // Not in a round robin: the table counts wins.
+        shutout_ends: body.shutoutEnds === true && format !== "round_robin" &&
+          (bestOf > 1 || finalBestOf > 1),
       }).select("id, code").single();
       if (error?.code === "23505" && attempt < 5) continue;
       if (error) throw error;
