@@ -189,7 +189,7 @@ class _ReplayScreenState extends ConsumerState<ReplayScreen> {
   Future<void> _copy(SavedGame g) async {
     await Clipboard.setData(ClipboardData(text: g.export(hand: _hand)));
     if (mounted) {
-      showAppToast(context, 'Mão copiada. Cole na conversa com o Claude.');
+      showAppToast(context, 'Mão copiada.');
     }
   }
 
