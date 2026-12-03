@@ -72,6 +72,7 @@ class AiMatch {
     this.bestOf = 1,
     this.games = const [],
     this.skipped = false,
+    this.shutoutEnds = false,
   });
 
   /// Order of play (double elimination: losers' rounds after 100, finals
@@ -89,14 +90,30 @@ class AiMatch {
   /// The second grand final when it isn't needed.
   final bool skipped;
 
+  /// "12 × 0 elimina": in a series, a game won 12 × 0 ends it at once.
+  final bool shutoutEnds;
+
   int get need => bestOf ~/ 2 + 1;
   int get winsA => games.where((g) => g.a > g.b).length;
   int get winsB => games.where((g) => g.b > g.a).length;
-  bool get played => skipped || winsA >= need || winsB >= need;
+
+  /// The side (true: a) that won a game 12 × 0, when that ends the series.
+  bool? get _shutout {
+    if (!shutoutEnds || bestOf <= 1) return null;
+    for (final g in games) {
+      if (g.b == 0 && g.a > 0) return true;
+      if (g.a == 0 && g.b > 0) return false;
+    }
+    return null;
+  }
+
+  bool get _aWon => _shutout ?? winsA >= need;
+  bool get played =>
+      skipped || _shutout != null || winsA >= need || winsB >= need;
   bool get ready => a != null && b != null && !played;
   bool get mine => a == 0 || b == 0;
-  int? get winner => skipped || !played ? null : (winsA >= need ? a : b);
-  int? get loser => skipped || !played ? null : (winsA >= need ? b : a);
+  int? get winner => skipped || !played ? null : (_aWon ? a : b);
+  int? get loser => skipped || !played ? null : (_aWon ? b : a);
 
   /// The series so far, e.g. "12 × 7" or "2 × 1 (12 × 7, 5 × 12, 12 × 9)".
   String get scoreLine {
@@ -119,6 +136,19 @@ class AiMatch {
     bestOf: bestOf,
     games: games ?? this.games,
     skipped: skipped ?? this.skipped,
+    shutoutEnds: shutoutEnds,
+  );
+
+  AiMatch withShutoutRule() => AiMatch(
+    round: round,
+    a: a,
+    b: b,
+    bracket: bracket,
+    sources: sources,
+    bestOf: bestOf,
+    games: games,
+    skipped: skipped,
+    shutoutEnds: bestOf > 1,
   );
 
   Map<String, Object?> toJson() => {
@@ -134,6 +164,7 @@ class AiMatch {
         for (final g in games) {'a': g.a, 'b': g.b, 'id': g.gameId},
       ],
     if (skipped) 'x': true,
+    if (shutoutEnds) 'z': true,
   };
 
   static AiMatch fromJson(Map<String, Object?> j) => AiMatch(
@@ -157,6 +188,7 @@ class AiMatch {
         ),
     ],
     skipped: j['x'] == true,
+    shutoutEnds: j['z'] == true,
   );
 }
 
@@ -193,6 +225,7 @@ class AiTournament {
     int? teamCount,
     int bestOf = 1,
     int finalBestOf = 1,
+    bool shutoutEnds = false,
   }) {
     final others = [
       for (final p in personas)
@@ -206,7 +239,7 @@ class AiTournament {
     ];
     // Seeds in a random order, so the first opponent changes.
     final order = [for (var i = 0; i < size; i++) i]..shuffle(random);
-    final matches = switch (format) {
+    final built = switch (format) {
       AiTournamentFormat.knockout => _knockout(order, bestOf, finalBestOf),
       AiTournamentFormat.doubleElimination => _double(
         order,
@@ -215,6 +248,9 @@ class AiTournament {
       ),
       AiTournamentFormat.roundRobin => _roundRobin(order, bestOf),
     };
+    final matches = [
+      for (final m in built) shutoutEnds ? m.withShutoutRule() : m,
+    ];
     return AiTournament(
       id: id,
       format: format,

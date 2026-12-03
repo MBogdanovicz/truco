@@ -27,6 +27,9 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
   int _maxTeams = 8;
   int _bestOf = 1;
   int _finalBestOf = 1;
+  bool _shutoutEnds = false;
+
+  bool get _hasSeries => _bestOf > 1 || (_format.hasFinal && _finalBestOf > 1);
   bool _slow = false;
   int _roundDays = 2;
   int _slowDays = 1;
@@ -65,6 +68,7 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
             maxTeams: _maxTeams,
             bestOf: _bestOf,
             finalBestOf: _format.hasFinal ? _finalBestOf : _bestOf,
+            shutoutEnds: _hasSeries && _shutoutEnds,
           );
       ref.invalidate(tournamentsProvider);
       if (mounted) context.go('/torneios/$id');
@@ -200,6 +204,17 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
                 ),
               ),
             ],
+            if (_hasSeries)
+              AppTile(
+                title: '12 × 0 elimina',
+                subtitle:
+                    'Numa série, quem ganha um jogo de 12 × 0 leva a série '
+                    'na hora.',
+                trailing: AppSwitch(
+                  value: _shutoutEnds,
+                  onChanged: (v) => setState(() => _shutoutEnds = v),
+                ),
+              ),
           ],
         ),
         AppSection(

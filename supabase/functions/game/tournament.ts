@@ -28,6 +28,8 @@ export interface Tourney {
   max_teams: number;
   best_of: number;
   final_best_of: number;
+  /** "12 × 0 elimina": in a series, a 12 × 0 game ends it at once. */
+  shutout_ends?: boolean;
   status: "open" | "running" | "finished" | "cancelled";
 }
 
@@ -348,6 +350,7 @@ export class Tournaments {
         max_teams: max,
         best_of: bestOf,
         final_best_of: finalBestOf,
+        shutout_ends: body.shutoutEnds === true && (bestOf > 1 || finalBestOf > 1),
       }).select("id, code").single();
       if (error?.code === "23505" && attempt < 5) continue;
       if (error) throw error;
@@ -662,14 +665,19 @@ export class Tournaments {
       const gamesA = m.games_a + (scores[0] > scores[1] ? 1 : 0);
       const gamesB = m.games_b + (scores[1] > scores[0] ? 1 : 0);
       const need = Math.floor((m.best_of || 1) / 2) + 1;
-      const over = gamesA >= need || gamesB >= need;
+      // "12 × 0 elimina": a shutout ends a series at once.
+      const t = await this.get(m.tournament_id);
+      const shutout = !!t.shutout_ends && (m.best_of || 1) > 1 &&
+        (scores[0] === 0 || scores[1] === 0) && scores[0] !== scores[1];
+      const over = shutout || gamesA >= need || gamesB >= need;
+      const winnerA = shutout ? scores[0] > scores[1] : gamesA > gamesB;
       const { data: saved } = await this.db.from("tournament_matches").update({
         games_a: gamesA,
         games_b: gamesB,
         score_a: (m.score_a ?? 0) + scores[0],
         score_b: (m.score_b ?? 0) + scores[1],
         ...(over
-          ? { status: "done", winner: gamesA > gamesB ? m.team_a : m.team_b }
+          ? { status: "done", winner: winnerA ? m.team_a : m.team_b }
           : {}),
         updated_at: new Date().toISOString(),
       }).eq("id", m.id).eq("games_a", m.games_a).eq("games_b", m.games_b)

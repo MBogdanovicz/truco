@@ -154,8 +154,10 @@ const releaseNotes = <ReleaseNote>[
         'de onze toda embuchada, leva quem não está com 11.',
   ]),
   ReleaseNote(13, [
-    'Nove jogadores novos no computador: Biba, Rugilo, Bean, Satrustegue, '
-        'Roy, Índio, Cido, Gidalte e Damian. Agora são seis em cada nível.',
+    'Treze jogadores novos no computador: Biba, Rugilo, Bean, Soriane, '
+        'Satrustegue, Roy, Índio, Buiú, Prego, Cido, Gidalte, Damian e Passo '
+        'Longo.',
+    'Torneios: nova regra "12 × 0 elimina" nas séries (melhor de 3 ou 5).',
     'Torneio contra o computador com 4 ou 8 duplas, repescagem e séries '
         '(melhor de 3 ou de 5, também só na final).',
   ]),

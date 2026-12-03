@@ -128,4 +128,35 @@ void main() {
     expect(max(r.scoreA, r.scoreB), greaterThanOrEqualTo(12));
     expect(r.game.botOnly, isTrue);
   });
+
+  test('12 × 0 ends a series at once, only with the rule on', () {
+    AiTournament make(bool rule) => AiTournament.create(
+      id: 'z',
+      format: AiTournamentFormat.knockout,
+      partner: 'Bia',
+      random: Random(5),
+      teamCount: 4,
+      bestOf: 3,
+      finalBestOf: 3,
+      shutoutEnds: rule,
+    );
+    for (final rule in [true, false]) {
+      var t = make(rule);
+      final i = t.myNextMatch!;
+      final m = t.matches[i];
+      t = t.record(i, m.a == 0 ? 12 : 0, m.a == 0 ? 0 : 12);
+      expect(t.matches[i].played, rule);
+      if (rule) expect(t.matches[i].winner, 0);
+    }
+    // A single game is never affected.
+    final single = AiTournament.create(
+      id: 's',
+      format: AiTournamentFormat.knockout,
+      partner: 'Bia',
+      random: Random(5),
+      teamCount: 4,
+      shutoutEnds: true,
+    );
+    expect(single.matches.first.shutoutEnds, isFalse);
+  });
 }

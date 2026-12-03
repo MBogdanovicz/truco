@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'ai.dart';
 
-/// A computer player with a name and a way of playing: six for each
+/// A computer player with a name and a way of playing: six or more for each
 /// level, drawn for every game against the computer.
 class Persona {
   const Persona(this.name, this.level, this.blurb, this.style);
@@ -33,6 +33,7 @@ const personas = <Persona>[
   ),
   Persona('Rugilo', AiLevel.easy, 'joga no instinto', BotStyle()),
   Persona('Bean', AiLevel.easy, 'gosta de trucar', BotStyle(raise: -0.1)),
+  Persona('Soriane', AiLevel.easy, 'equilibrada', BotStyle()),
   // Médio.
   Persona(
     'Dona Cida',
@@ -54,6 +55,18 @@ const personas = <Persona>[
     AiLevel.medium,
     'joga fechado, truca com jogo',
     BotStyle(raise: 0.05, facao: 0.5),
+  ),
+  Persona(
+    'Buiú',
+    AiLevel.medium,
+    'truca à toa',
+    BotStyle(raise: -0.06, facao: 1.5),
+  ),
+  Persona(
+    'Prego',
+    AiLevel.medium,
+    'agarrado, quase não corre',
+    BotStyle(run: -0.08),
   ),
   // Difícil.
   Persona(
@@ -81,6 +94,12 @@ const personas = <Persona>[
     AiLevel.hard,
     'não corre de seis e pede por cima',
     BotStyle(reraise: -0.08, run: -0.02),
+  ),
+  Persona(
+    'Passo Longo',
+    AiLevel.hard,
+    'ousado, truca cedo',
+    BotStyle(raise: -0.04, facao: 1.5),
   ),
 ];
 

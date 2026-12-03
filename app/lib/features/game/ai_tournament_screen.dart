@@ -30,6 +30,9 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
   int _teams = 4;
   int _bestOf = 1;
   int _finalBestOf = 1;
+  bool _shutoutEnds = false;
+
+  bool get _hasSeries => _bestOf > 1 || (_format.hasFinal && _finalBestOf > 1);
 
   static const _series = {
     1: 'Partida única',
@@ -181,6 +184,17 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
               ),
             ),
           ],
+          if (_hasSeries)
+            AppTile(
+              title: '12 × 0 elimina',
+              subtitle:
+                  'Numa série, quem ganha um jogo de 12 × 0 leva a '
+                  'série na hora.',
+              trailing: AppSwitch(
+                value: _shutoutEnds,
+                onChanged: (v) => setState(() => _shutoutEnds = v),
+              ),
+            ),
         ],
       ),
       if (AiTournament.maxTeams >= 8)
@@ -252,6 +266,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
                     teams: _teams,
                     bestOf: _bestOf,
                     finalBestOf: _format.hasFinal ? _finalBestOf : _bestOf,
+                    shutoutEnds: _hasSeries && _shutoutEnds,
                   ),
       ),
       const SizedBox(height: 24),

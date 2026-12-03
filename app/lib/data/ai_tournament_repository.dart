@@ -96,6 +96,7 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
     int? teams,
     int bestOf = 1,
     int finalBestOf = 1,
+    bool shutoutEnds = false,
   }) {
     state = AiTournament.create(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -105,6 +106,7 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
       teamCount: teams,
       bestOf: bestOf,
       finalBestOf: finalBestOf,
+      shutoutEnds: shutoutEnds,
     );
     _save();
   }

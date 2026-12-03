@@ -59,6 +59,7 @@ class Tournament {
     required this.maxTeams,
     required this.bestOf,
     required this.finalBestOf,
+    this.shutoutEnds = false,
     required this.status,
     this.champion,
     this.groupName,
@@ -79,6 +80,9 @@ class Tournament {
   final int maxTeams;
   final int bestOf;
   final int finalBestOf;
+
+  /// "12 × 0 elimina": in a series, a 12 × 0 game ends it at once.
+  final bool shutoutEnds;
   final TournamentStatus status;
   final String? champion;
 
@@ -110,6 +114,7 @@ class Tournament {
     maxTeams: (r['max_teams'] as int?) ?? 8,
     bestOf: (r['best_of'] as int?) ?? 1,
     finalBestOf: (r['final_best_of'] as int?) ?? 1,
+    shutoutEnds: r['shutout_ends'] == true,
     status:
         TournamentStatus.values.asNameMap()[r['status']] ??
         TournamentStatus.open,
@@ -128,6 +133,7 @@ class Tournament {
         (format.hasFinal && finalBestOf != bestOf
             ? ' (final: ${bestOfLabel(finalBestOf).toLowerCase()})'
             : ''),
+    if (shutoutEnds) '12 × 0 elimina',
     slow
         ? 'partida lenta'
         : '$roundDays ${roundDays == 1 ? 'dia' : 'dias'} por rodada',
@@ -540,6 +546,7 @@ class TournamentsRepository {
     required int maxTeams,
     required int bestOf,
     required int finalBestOf,
+    bool shutoutEnds = false,
   }) async {
     final r = await _call('create', {
       'name': name,
@@ -551,6 +558,7 @@ class TournamentsRepository {
       'maxTeams': maxTeams,
       'bestOf': bestOf,
       'finalBestOf': finalBestOf,
+      if (shutoutEnds) 'shutoutEnds': true,
     });
     return r['id'] as String;
   }
