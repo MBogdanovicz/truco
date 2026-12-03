@@ -80,4 +80,26 @@ void main() {
     }
     expect(accepted, greaterThan(24));
   });
+
+  test(
+    'a round already lost takes the lowest card, keeping the ace (Índio)',
+    () {
+      final g = _hand('indio_keeps_the_ace');
+      final start = g.handStarts[4];
+      final k = g.log.indexWhere(
+        (e) => e['t'] == 'play' && e['s'] == 2 && e['c'] == 'Ae',
+        start,
+      );
+      final v = g.session(k).game.viewFor(2);
+      for (var seed = 0; seed < 10; seed++) {
+        final a = TrucoBot(
+          AiLevel.medium,
+          random: Random(seed),
+          style: personaNamed('Índio')!.style,
+        ).decide(v);
+        if (a is Raise) continue;
+        expect((a as PlayCard).card.id, 'Kc', reason: 'seed $seed');
+      }
+    },
+  );
 }

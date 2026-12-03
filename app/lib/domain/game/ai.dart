@@ -617,10 +617,12 @@ int heuristicPick(
   // The first round is ours (or tied) and this one closes the hand, with an
   // opponent still to play: close it with the strongest card ("fechar"),
   // not a middling one they can beat.
+  // Only if that card wins the round now: a lost round takes the lowest.
   final closes =
       roundWinners.isNotEmpty &&
       roundWinners.length == 1 &&
-      roundWinners.first != team.other;
+      roundWinners.first != team.other &&
+      hand[idxMax()] > bestOpp;
   if (closes && !last) return idxMax();
   final target = max(bestOpp, bestOurs > bestOpp ? bestOurs : -2);
   var pick = -1;
