@@ -30,4 +30,76 @@ void main() {
       expect((a as PlayCard).card.id, '3p', reason: 'seed $seed');
     }
   });
+
+  test('first round ours, an opponent still to play: close the second with '
+      'the 2, not the queen (Dona Cida)', () {
+    final g = _hand('cida_closes_with_the_2');
+    final game = g.session(6).game; // before Dona Cida plays in round 2
+    for (var seed = 0; seed < 10; seed++) {
+      final a = TrucoBot(
+        AiLevel.medium,
+        random: Random(seed),
+        style: personaNamed('Dona Cida')!.style,
+      ).decide(game.viewFor(2));
+      if (a is Raise) continue; // trucar fechando is fine too
+      expect((a as PlayCard).card.id, '2c', reason: 'seed $seed');
+    }
+  });
+
+  test('a hopeless hand runs from the truco, always (Seu Lúcio)', () {
+    final g = _hand('lucio_runs_hopeless');
+    final start = g.handStarts[4];
+    final k = g.log.indexWhere((e) => e['t'] == 'accept' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    for (var seed = 0; seed < 200; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Seu Lúcio')!.style,
+      ).decide(v);
+      expect(a, isA<Fold>(), reason: 'seed $seed');
+    }
+  });
+
+  test("first round made with the gato, an easy player's truco says little: "
+      'Seu Lúcio mostly accepts', () {
+    final g = _hand('lucio_calls_a_loose_truco');
+    final start = g.handStarts[2];
+    final k = g.log.indexWhere((e) => e['t'] == 'fold' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    var accepted = 0;
+    for (var seed = 0; seed < 40; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Seu Lúcio')!.style,
+        // Zeca (seat 1) is an easy computer: he calls at random.
+        raiseWeights: const [1.8, 1.0, 1.8, 1.8],
+      ).decide(v);
+      if (a is Accept) accepted++;
+    }
+    expect(accepted, greaterThan(24));
+  });
+
+  test(
+    'a round already lost takes the lowest card, keeping the ace (Índio)',
+    () {
+      final g = _hand('indio_keeps_the_ace');
+      final start = g.handStarts[4];
+      final k = g.log.indexWhere(
+        (e) => e['t'] == 'play' && e['s'] == 2 && e['c'] == 'Ae',
+        start,
+      );
+      final v = g.session(k).game.viewFor(2);
+      for (var seed = 0; seed < 10; seed++) {
+        final a = TrucoBot(
+          AiLevel.medium,
+          random: Random(seed),
+          style: personaNamed('Índio')!.style,
+        ).decide(v);
+        if (a is Raise) continue;
+        expect((a as PlayCard).card.id, 'Kc', reason: 'seed $seed');
+      }
+    },
+  );
 }

@@ -75,7 +75,7 @@ class TournamentsScreen extends ConsumerWidget {
               ? 'Torneio contra o computador'
               : 'Continuar o torneio contra o computador',
           subtitle: ai == null
-              ? 'Mata-mata ou todos contra todos, com 4 duplas.'
+              ? 'Mata-mata ou todos contra todos, com 4 ou 8 duplas.'
               : ai.finished
               ? 'Encerrado. Toque para ver o resultado.'
               : 'Em andamento.',

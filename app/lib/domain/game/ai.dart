@@ -49,8 +49,18 @@ class BotStyle {
 /// * hard: simulates many possible deals of the unknown cards to pick the
 ///   card and the bet with the best odds, and bluffs now and then.
 class TrucoBot {
-  TrucoBot(this.level, {Random? random, this.style = BotStyle.neutral})
-    : _random = random ?? Random();
+  TrucoBot(
+    this.level, {
+    Random? random,
+    this.style = BotStyle.neutral,
+    this.raiseWeights,
+  }) : _random = random ?? Random();
+
+  /// How much a raise from each seat says about their cards (the weight of
+  /// a good card in their hand when they call): about 1.8 for someone who
+  /// calls with good cards, 1 for someone who calls at random (an easy
+  /// computer, "truca à toa"). Null: 1.8 for everyone.
+  final List<double>? raiseWeights;
 
   final AiLevel level;
   final Random _random;
@@ -137,7 +147,13 @@ class TrucoBot {
     }
     // Accepting is worth p*asked - (1-p)*asked; running costs `current`.
     final accept = (2 * p - 1) * asked;
-    final bluffCall = level == AiLevel.hard && _random.nextDouble() < 0.06;
+    // Now and then the hard bot calls a truco it would run from, so a facão
+    // doesn't always work against it; never with a hand that is hopeless,
+    // and seldom for a careful player.
+    final bluffCall =
+        level == AiLevel.hard &&
+        p > 0.2 &&
+        _random.nextDouble() < 0.06 * style.facao;
     return accept > -current + _noise(0.3) || bluffCall
         ? Accept(v.seat)
         : Fold(v.seat);
@@ -358,6 +374,8 @@ class TrucoBot {
     final oppRaised =
         level == AiLevel.hard &&
         (v.pending?.team == v.team.other || v.lastRaiser == v.team.other);
+    final raiser = v.pending?.team == v.team.other ? v.pending!.seat : null;
+    final raiseWeight = raiser == null ? 1.8 : (raiseWeights?[raiser] ?? 1.8);
     var wins = 0.0, total = 0.0;
     for (var i = 0; i < samples; i++) {
       pool.shuffle(deals);
@@ -381,7 +399,7 @@ class TrucoBot {
       if (oppRaised) {
         for (final s in [nextSeat(v.seat), nextSeat(partner)]) {
           for (final str in hands[s]) {
-            if (str >= 8) weight *= 1.8;
+            if (str >= 8) weight *= raiseWeight;
           }
         }
       }
@@ -596,6 +614,16 @@ int heuristicPick(
   // after us and partner's card is weak.
   final last = current.length == 3;
   if (bestOurs > bestOpp && (last || bestOurs >= 8)) return idxMin();
+  // The first round is ours (or tied) and this one closes the hand, with an
+  // opponent still to play: close it with the strongest card ("fechar"),
+  // not a middling one they can beat.
+  // Only if that card wins the round now: a lost round takes the lowest.
+  final closes =
+      roundWinners.isNotEmpty &&
+      roundWinners.length == 1 &&
+      roundWinners.first != team.other &&
+      hand[idxMax()] > bestOpp;
+  if (closes && !last) return idxMax();
   final target = max(bestOpp, bestOurs > bestOpp ? bestOurs : -2);
   var pick = -1;
   for (var j = 0; j < hand.length; j++) {

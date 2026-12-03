@@ -40,6 +40,12 @@ class SavedGame {
   });
 
   final String id;
+
+  /// Games between computer players only (tournament against the
+  /// computer): kept apart, and not listed with the person's games.
+  static const botOnlyPrefix = 'aibot-';
+  bool get botOnly => id.startsWith(botOnlyPrefix);
+
   final DateTime at;
   final List<String> names;
   final TrucoRules rules;
@@ -136,6 +142,7 @@ class SavedGame {
 class HandHistoryNotifier extends Notifier<List<SavedGame>> {
   static const _key = 'hand_history.v1';
   static const keep = 30;
+  static const botKeep = 60;
 
   @override
   List<SavedGame> build() {
@@ -163,9 +170,15 @@ class HandHistoryNotifier extends Notifier<List<SavedGame>> {
   void save(SavedGame game) {
     final rest = state.where((g) => g.id != game.id).toList();
     final kept = <SavedGame>[game];
-    var unmarked = 1;
+    // The person's games and the computers' ones count apart, so a
+    // tournament doesn't push the person's games out.
+    var unmarked = 1, bots = 1;
     for (final g in rest) {
-      if (g.marks.isNotEmpty || unmarked++ < keep) kept.add(g);
+      if (g.marks.isNotEmpty) {
+        kept.add(g);
+      } else if (g.botOnly ? bots++ < botKeep : unmarked++ < keep) {
+        kept.add(g);
+      }
     }
     state = kept;
     _persist();

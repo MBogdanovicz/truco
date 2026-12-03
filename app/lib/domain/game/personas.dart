@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'ai.dart';
 
-/// A computer player with a name and a way of playing: three for each
+/// A computer player with a name and a way of playing: six or more for each
 /// level, drawn for every game against the computer.
 class Persona {
   const Persona(this.name, this.level, this.blurb, this.style);
@@ -25,6 +25,15 @@ const personas = <Persona>[
     'iniciante, aceita quase tudo',
     BotStyle(run: -0.25),
   ),
+  Persona(
+    'Biba',
+    AiLevel.easy,
+    'tem medo de trucar e de aceitar truco',
+    BotStyle(raise: 0.06, run: 0.25),
+  ),
+  Persona('Rugilo', AiLevel.easy, 'joga no instinto', BotStyle()),
+  Persona('Bean', AiLevel.easy, 'gosta de trucar', BotStyle(raise: -0.1)),
+  Persona('Soriane', AiLevel.easy, 'equilibrada', BotStyle()),
   // Médio.
   Persona(
     'Dona Cida',
@@ -39,6 +48,26 @@ const personas = <Persona>[
     BotStyle(facao: 4),
   ),
   Persona('Tião', AiLevel.medium, 'equilibrado', BotStyle()),
+  Persona('Satrustegue', AiLevel.medium, 'equilibrado', BotStyle()),
+  Persona('Roy', AiLevel.medium, 'paga muito truco', BotStyle(run: -0.06)),
+  Persona(
+    'Índio',
+    AiLevel.medium,
+    'joga fechado, truca com jogo',
+    BotStyle(raise: 0.05, facao: 0.5),
+  ),
+  Persona(
+    'Buiú',
+    AiLevel.medium,
+    'truca à toa',
+    BotStyle(raise: -0.06, facao: 1.5),
+  ),
+  Persona(
+    'Prego',
+    AiLevel.medium,
+    'agarrado, quase não corre',
+    BotStyle(run: -0.08),
+  ),
   // Difícil.
   Persona(
     'Seu Lúcio',
@@ -57,6 +86,20 @@ const personas = <Persona>[
     AiLevel.hard,
     'segura mão boa e deixa o adversário trucar',
     BotStyle(slowplay: 1.2, run: -0.03),
+  ),
+  Persona('Cido', AiLevel.hard, 'passa muito facão', BotStyle(facao: 4)),
+  Persona('Gidalte', AiLevel.hard, 'equilibrado', BotStyle()),
+  Persona(
+    'Damian',
+    AiLevel.hard,
+    'não corre de seis e pede por cima',
+    BotStyle(reraise: -0.08, run: -0.02),
+  ),
+  Persona(
+    'Passo Longo',
+    AiLevel.hard,
+    'ousado, truca cedo',
+    BotStyle(raise: -0.04, facao: 1.5),
   ),
 ];
 

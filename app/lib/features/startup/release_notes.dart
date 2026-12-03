@@ -153,4 +153,12 @@ const releaseNotes = <ReleaseNote>[
         'para quem trucou no escuro (quem trucou vendo carta perde). Na mão '
         'de onze toda embuchada, leva quem não está com 11.',
   ]),
+  ReleaseNote(13, [
+    'Treze jogadores novos no computador: Biba, Rugilo, Bean, Soriane, '
+        'Satrustegue, Roy, Índio, Buiú, Prego, Cido, Gidalte, Damian e Passo '
+        'Longo.',
+    'Torneios mata-mata: nova regra "12 × 0 elimina" nas séries (melhor de 3 ou 5).',
+    'Torneio contra o computador com 4 ou 8 duplas, repescagem e séries '
+        '(melhor de 3 ou de 5, também só na final).',
+  ]),
 ];

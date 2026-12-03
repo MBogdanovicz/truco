@@ -1120,8 +1120,20 @@ class _SeatBadge extends StatelessWidget {
         children: [
           if (position != 0) cards,
           const SizedBox(height: 4),
-          name,
-          ?bubble,
+          // The partner's balloon goes beside the name: below it, the
+          // cards played in the middle would cover it.
+          if (position == 2 && bubble != null)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [name, const SizedBox(width: 6), bubble],
+              ),
+            )
+          else ...[
+            name,
+            ?bubble,
+          ],
         ],
       ),
     );

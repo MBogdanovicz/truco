@@ -39,7 +39,7 @@ import 'hand_history.dart';
     scoreA: scores[Team.a]!,
     scoreB: scores[Team.b]!,
     game: SavedGame(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: '${SavedGame.botOnlyPrefix}${DateTime.now().microsecondsSinceEpoch}',
       at: DateTime.now(),
       names: [for (final p in seats) p.name],
       rules: rules,
@@ -70,6 +70,8 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
       state = AiTournament.fromJson(
         (jsonDecode(raw) as Map).cast<String, Object?>(),
       );
+      // Saved by an older version: nothing to continue.
+      if (state == null) await SharedPreferencesAsync().remove(_key);
     } on Object {
       // Nothing saved, or unreadable.
     }
@@ -88,12 +90,23 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
     }
   }
 
-  void start(AiTournamentFormat format, String partner) {
+  void start(
+    AiTournamentFormat format,
+    String partner, {
+    int? teams,
+    int bestOf = 1,
+    int finalBestOf = 1,
+    bool shutoutEnds = false,
+  }) {
     state = AiTournament.create(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       format: format,
       partner: partner,
       random: _random,
+      teamCount: teams,
+      bestOf: bestOf,
+      finalBestOf: finalBestOf,
+      shutoutEnds: shutoutEnds,
     );
     _save();
   }
@@ -103,7 +116,8 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
     _save();
   }
 
-  /// The person's game ended: [ours] for their team.
+  /// One of the person's games ended: [ours] for their team. A series
+  /// goes on until someone wins enough games.
   void recordMine(int match, int ours, int theirs, {String? gameId}) {
     final t = state;
     if (t == null || match >= t.matches.length) return;

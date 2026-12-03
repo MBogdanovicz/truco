@@ -90,6 +90,9 @@ class LocalGameController extends Notifier<GameTableModel?> {
   /// This game is a match of the tournament against the computer.
   bool get inAiTournament => _setup?.aiTournamentMatch != null;
 
+  /// The tournament series this game belongs to, if any.
+  int? get aiTournamentMatch => _setup?.aiTournamentMatch;
+
   /// How [seat] plays, e.g. "passa facão demais".
   String? styleOf(int seat) => _people[seat]?.blurb;
 
