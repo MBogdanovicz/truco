@@ -252,19 +252,23 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
             ),
             onTap: () => setState(() => _partner = _random),
           ),
-          for (final p in personas)
-            AppTile(
-              key: ValueKey('partner-${p.name}'),
-              title: p.name,
-              subtitle: '${_levelLabel(p.level)} · ${p.blurb}',
-              leading: Icon(
-                _partner == p.name
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
-                color: _partner == p.name ? AppColors.felt : null,
-              ),
-              onTap: () => setState(() => _partner = p.name),
+          AppTile(
+            key: const ValueKey('partner-pick'),
+            title: 'Selecionar parceiro',
+            subtitle: _partner == null || _partner == _random
+                ? 'Escolha quem joga com você.'
+                : _partnerLine(_partner!),
+            leading: Icon(
+              _partner != null && _partner != _random
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off,
+              color: _partner != null && _partner != _random
+                  ? AppColors.felt
+                  : null,
             ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickPartner,
+          ),
         ],
       ),
       AppButton(
@@ -287,6 +291,42 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
       ),
       const SizedBox(height: 24),
     ];
+  }
+
+  String _partnerLine(String name) {
+    final p = personas.where((x) => x.name == name).firstOrNull;
+    return p == null ? name : '$name · ${_levelLabel(p.level)}';
+  }
+
+  Future<void> _pickPartner() async {
+    final name = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (context) => AppScaffold(
+          title: 'Seu parceiro',
+          children: [
+            AppSection(
+              footer: 'Os outros formam as duplas adversárias, sorteadas.',
+              children: [
+                for (final p in personas)
+                  AppTile(
+                    key: ValueKey('partner-${p.name}'),
+                    title: p.name,
+                    subtitle: '${_levelLabel(p.level)} · ${p.blurb}',
+                    leading: Icon(
+                      _partner == p.name
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      color: _partner == p.name ? AppColors.felt : null,
+                    ),
+                    onTap: () => Navigator.of(context).pop(p.name),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (name != null && mounted) setState(() => _partner = name);
   }
 
   // ----------------------------------------------------------- bracket --
