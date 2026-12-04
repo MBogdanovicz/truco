@@ -44,6 +44,7 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
   static const _koSizes = [4, 8, 16, 32];
   static const _rrSizes = [3, 4, 5, 6, 8];
   static const _deSizes = [4, 8, 16];
+  static const _cupSizes = [4, 6, 8, 12, 16, 32];
   static const _roundDayOptions = [1, 2, 3, 7];
 
   @override
@@ -98,6 +99,7 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
       TournamentFormat.knockout => _koSizes,
       TournamentFormat.doubleElimination => _deSizes,
       TournamentFormat.roundRobin => _rrSizes,
+      TournamentFormat.cup => _cupSizes,
     };
     if (!sizes.contains(_maxTeams)) _maxTeams = sizes[1];
     const series = {1: 'Única', 3: 'Melhor de 3', 5: 'Melhor de 5'};
@@ -149,24 +151,31 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
                     'com a segunda derrota. Na final, o campeão da chave '
                     'principal enfrenta o da repescagem; se o da repescagem '
                     'ganhar, tem a finalíssima.'
+              : _format == TournamentFormat.cup
+              ? 'Fase de grupos sorteados: todos contra todos dentro do grupo '
+                    '(vitórias, saldo de tentos, tentos feitos). Os dois '
+                    'primeiros de cada grupo vão para o mata-mata cruzado: 1º '
+                    'do A contra 2º do B. Com menos de 6 duplas, grupo único e '
+                    'os dois primeiros fazem a final.'
               : 'Todas as duplas se enfrentam uma vez. Vale o número de '
                     'vitórias, depois o saldo de tentos e depois os tentos '
                     'feitos.',
           children: [
             _pad(
               AppSegmented<TournamentFormat>(
-                segments: {
-                  TournamentFormat.knockout: TournamentFormat.knockout.label,
-                  TournamentFormat.roundRobin:
-                      TournamentFormat.roundRobin.label,
+                segments: const {
+                  TournamentFormat.knockout: 'Mata-mata',
+                  TournamentFormat.cup: 'Copa',
+                  TournamentFormat.roundRobin: 'Pontos corridos',
                 },
-                value: _format == TournamentFormat.roundRobin
-                    ? TournamentFormat.roundRobin
-                    : TournamentFormat.knockout,
+                value: _format == TournamentFormat.doubleElimination
+                    ? TournamentFormat.knockout
+                    : _format,
                 onChanged: (v) => setState(() => _format = v),
               ),
             ),
-            if (_format != TournamentFormat.roundRobin)
+            if (_format == TournamentFormat.knockout ||
+                _format == TournamentFormat.doubleElimination)
               AppTile(
                 title: 'Repescagem',
                 subtitle: 'Quem perde uma vez ainda tem chance.',

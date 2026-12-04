@@ -21,7 +21,7 @@ export interface Tourney {
   name: string;
   owner_id: string;
   group_id: string | null;
-  format: "knockout" | "round_robin" | "double_elimination";
+  format: "knockout" | "round_robin" | "double_elimination" | "cup";
   entry: "pairs" | "solo" | "both";
   rules: Json;
   round_days: number;
@@ -66,6 +66,8 @@ export interface Match {
   bracket?: string | null;
   /** Double elimination: where each team comes from. */
   sources?: (Source | null)[] | null;
+  /** Copa: the group of a group-stage match (0: A). */
+  group_no?: number | null;
 }
 
 /** A team of a double elimination match: the winner ("w") or loser ("l")
@@ -87,7 +89,15 @@ export function shuffle<T>(list: T[]): T[] {
 }
 
 /** Largest number of teams per format. */
-export const MAX_TEAMS = { knockout: 32, round_robin: 8, double_elimination: 16 } as const;
+export const MAX_TEAMS = {
+  knockout: 32,
+  round_robin: 8,
+  double_elimination: 16,
+  cup: 32,
+} as const;
+
+/** Copa: the knockout's first round number (the groups play before it). */
+export const CUP_KO_ROUND = 50;
 
 /** Round numbers of the losers' bracket and the grand finals. */
 export const LOSERS_ROUND = 100;
@@ -243,6 +253,32 @@ export function roundRobin(teams: string[]): [string, string][][] {
   return rounds;
 }
 
+/** Copa groups for [teams] (in draw order): one group below 6 teams,
+ * otherwise as many as fit with at least 3 teams each, a power of two
+ * (so the crossed knockout has no byes). */
+export function cupGroups(teams: string[]): string[][] {
+  let count = 1;
+  if (teams.length >= 6) {
+    while (count * 2 * 3 <= teams.length) count *= 2;
+  }
+  const groups: string[][] = Array.from({ length: count }, () => []);
+  teams.forEach((t, i) => groups[i % count].push(t));
+  return groups;
+}
+
+/** Copa: the knockout's first round from the groups' tables (first and
+ * second of each): 1º A × 2º B, 1º C × 2º D… then 1º B × 2º A, 1º D × 2º C,
+ * so the winners of A and B only meet at the end. A single group: its
+ * first two play the final. */
+export function cupKnockout(tables: string[][]): [string | null, string | null][] {
+  const at = (g: number, place: number) => tables[g]?.[place] ?? null;
+  if (tables.length === 1) return [[at(0, 0), at(0, 1)]];
+  const out: [string | null, string | null][] = [];
+  for (let g = 0; g < tables.length; g += 2) out.push([at(g, 0), at(g + 1, 1)]);
+  for (let g = 0; g < tables.length; g += 2) out.push([at(g + 1, 0), at(g, 1)]);
+  return out;
+}
+
 /** Round robin standings: wins, then tento balance, then tentos made. */
 export function standings(teams: string[], matches: Match[]) {
   const rows = new Map(teams.map((t) => [t, { team: t, played: 0, wins: 0, pf: 0, pa: 0 }]));
@@ -318,6 +354,8 @@ export class Tournaments {
       ? "round_robin"
       : body.format === "double_elimination"
       ? "double_elimination"
+      : body.format === "cup"
+      ? "cup"
       : "knockout";
     const entry = ["pairs", "solo", "both"].includes(body.entry as string)
       ? body.entry as string
@@ -567,6 +605,27 @@ export class Tournaments {
           deadline: s.round === 1 && s.team_b ? this.deadline(t, now, 1) : null,
         });
       }
+    } else if (t.format === "cup") {
+      // Every group's rounds together: slots count across the groups.
+      const slots = new Map<number, number>();
+      cupGroups(ids).forEach((group, g) =>
+        roundRobin(group).forEach((round, r) =>
+          round.forEach(([a, b]) => {
+            const slot = slots.get(r + 1) ?? 0;
+            slots.set(r + 1, slot + 1);
+            rows.push({
+              best_of: t.best_of,
+              tournament_id: t.id,
+              round: r + 1,
+              slot,
+              group_no: g,
+              team_a: a,
+              team_b: b,
+              deadline: this.deadline(t, now, r + 1),
+            });
+          })
+        )
+      );
     } else {
       roundRobin(ids).forEach((round, r) =>
         round.forEach(([a, b], slot) =>
@@ -591,9 +650,10 @@ export class Tournaments {
         body: "O torneio começou, mas você ficou sem dupla desta vez.",
       });
     }
-    // A round robin plays round by round (see advance).
+    // A round robin (and a copa's groups) plays round by round (see advance).
+    const byRound = t.format === "round_robin" || t.format === "cup";
     for (const m of (created ?? []) as Match[]) {
-      if (m.team_b && (t.format !== "round_robin" || m.round === 1)) {
+      if (m.team_b && (!byRound || m.round === 1)) {
         await this.open(t, m, teams);
       }
     }
@@ -605,7 +665,7 @@ export class Tournaments {
    * slow games, whose moves have their own deadline. */
   private deadline(t: Tourney, from: number, round: number): string | null {
     if (slowDays(t.rules)) return null;
-    const rounds = t.format === "round_robin" ? round : 1;
+    const rounds = t.format === "round_robin" || t.format === "cup" ? round : 1;
     return new Date(from + rounds * t.round_days * DAY_MS).toISOString();
   }
 
@@ -670,6 +730,7 @@ export class Tournaments {
       // "12 × 0 elimina": a shutout ends a series at once.
       const t = await this.get(m.tournament_id);
       const shutout = !!t.shutout_ends && (m.best_of || 1) > 1 &&
+        m.group_no == null &&
         (scores[0] === 0 || scores[1] === 0) && scores[0] !== scores[1];
       const over = shutout || gamesA >= need || gamesB >= need;
       const winnerA = shutout ? scores[0] > scores[1] : gamesA > gamesB;
@@ -787,6 +848,16 @@ export class Tournaments {
       await this.resolveDouble(t, matches, teams);
       return;
     }
+    if (t.format === "cup") {
+      await this.advanceCup(t, matches, teams);
+      return;
+    }
+    await this.advanceKnockout(t, matches, teams);
+  }
+
+  /** The next round of a knockout (or of a copa's knockout: [matches] are
+   * only its own), or the end of the tournament after the final. */
+  private async advanceKnockout(t: Tourney, matches: Match[], teams: Team[]) {
     const last = Math.max(...matches.map((m) => m.round));
     const round = matches.filter((m) => m.round === last);
     if (round.length === 1) {
@@ -808,6 +879,64 @@ export class Tournaments {
       if (error?.code === "23505") continue; // Opened by someone else.
       if (error) throw error;
       await this.open(t, data as Match, teams);
+    }
+  }
+
+  /** Copa: the groups round by round; when they are all over, the crossed
+   * knockout of the first two of each group. */
+  private async advanceCup(t: Tourney, matches: Match[], teams: Team[]) {
+    const groups = matches.filter((m) => m.round < CUP_KO_ROUND);
+    const ko = matches.filter((m) => m.round >= CUP_KO_ROUND);
+    if (groups.some((m) => m.status !== "done")) {
+      const round = Math.min(
+        ...groups.filter((m) => m.status !== "done").map((m) => m.round),
+      );
+      if (groups.some((m) => m.round < round && m.status !== "done")) return;
+      for (const m of groups) {
+        if (m.round !== round || m.room_id || m.status === "done" || !m.team_b) continue;
+        const { data: claimed } = await this.db.from("tournament_matches")
+          .update({ room_code: "" }).eq("id", m.id).is("room_code", null)
+          .select("id");
+        if (claimed?.length) await this.open(t, m, teams);
+      }
+      return;
+    }
+    if (ko.length) {
+      await this.advanceKnockout(t, ko, teams);
+      return;
+    }
+    const count = Math.max(...groups.map((m) => m.group_no ?? 0)) + 1;
+    const tables = Array.from({ length: count }, (_, g) => {
+      const games = groups.filter((m) => (m.group_no ?? 0) === g);
+      const ids = [...new Set(games.flatMap((m) => [m.team_a, m.team_b]))]
+        .filter((x): x is string => !!x);
+      return standings(ids, games).map((r) => r.team);
+    });
+    const pairs = cupKnockout(tables);
+    for (const [slot, [a, b]] of pairs.entries()) {
+      const bye = !a || !b;
+      const { data, error } = await this.db.from("tournament_matches").insert({
+        best_of: pairs.length === 1 ? t.final_best_of : t.best_of,
+        tournament_id: t.id,
+        round: CUP_KO_ROUND,
+        slot,
+        team_a: a ?? b,
+        team_b: bye ? null : b,
+        status: bye ? "done" : "pending",
+        winner: bye ? (a ?? b) : null,
+        deadline: bye ? null : this.deadline(t, Date.now(), 1),
+      }).select().maybeSingle();
+      if (error?.code === "23505") return; // Drawn by someone else.
+      if (error) throw error;
+      if (!bye) await this.open(t, data as Match, teams);
+    }
+    // Byes only (a group without a second): the next round.
+    if (pairs.every(([a, b]) => !a || !b)) {
+      await this.advanceKnockout(
+        t,
+        (await this.matches(t.id)).filter((m) => m.round >= CUP_KO_ROUND),
+        teams,
+      );
     }
   }
 
@@ -936,6 +1065,9 @@ export class Tournaments {
     if (t.format === "round_robin") {
       ids.push("tour_round_robin");
       if (!lost.length && !gamesLost) ids.push("tour_unbeaten");
+    } else if (t.format === "cup") {
+      ids.push("tour_cup");
+      if (t.final_best_of === 5) ids.push("tour_bo5_final");
     } else {
       ids.push("tour_knockout");
       if (t.final_best_of === 5) ids.push("tour_bo5_final");
@@ -1011,7 +1143,8 @@ export class Tournaments {
       : cb > ca
       ? m.team_b
       : null;
-    if (!winner && t.format !== "round_robin") {
+    // A table (round robin, copa groups): both lose; a knockout: a draw.
+    if (!winner && t.format !== "round_robin" && m.group_no == null) {
       winner = randomInt(2) ? m.team_a : m.team_b;
     }
     const { data: done } = await this.db.from("tournament_matches").update({

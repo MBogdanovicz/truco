@@ -113,6 +113,35 @@ void main() {
     expect(done.matches.last.games, hasLength(3));
   });
 
+  test('copa: groups of 4, the first two cross into the knockout', () {
+    for (final (n, matches) in [(8, 12 + 3), (4, 6 + 1)]) {
+      final t = create(AiTournamentFormat.cup, n, finalBestOf: 3);
+      expect(t.matches, hasLength(matches));
+      expect(t.groupCount, n ~/ 4);
+      expect(t.matches.last.bestOf, 3);
+      final won = playAll(t, iWin: true);
+      expect(won.champion, 0);
+      final lost = playAll(t, iWin: false);
+      expect(lost.eliminated, isTrue);
+      expect(lost.finished, isTrue);
+      expect(lost.champion, isNot(0));
+      if (n == 8) {
+        // Semifinals: 1º A × 2º B and 1º B × 2º A.
+        final semis = won.matches.where((m) => m.round == 11).toList();
+        expect(semis, hasLength(2));
+        int groupOf(int team) => won.matches
+            .firstWhere((m) => m.group != null && (m.a == team || m.b == team))
+            .group!;
+        for (final m in semis) {
+          expect(groupOf(m.a!), isNot(groupOf(m.b!)));
+        }
+      }
+    }
+    // Saved and read back.
+    final t = playAll(create(AiTournamentFormat.cup, 8), iWin: true);
+    expect(AiTournament.fromJson(t.toJson())!.champion, 0);
+  });
+
   test('old saved tournaments are dropped', () {
     expect(AiTournament.fromJson({'id': '1', 'f': 'knockout'}), isNull);
   });

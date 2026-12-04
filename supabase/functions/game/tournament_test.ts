@@ -2,6 +2,9 @@
 // Whole tournaments against the in-memory database.
 import { Game, type Json } from "./game.ts";
 import {
+  CUP_KO_ROUND,
+  cupGroups,
+  cupKnockout,
   doubleElimination,
   FINAL_ROUND,
   knockoutFirstRound,
@@ -359,6 +362,80 @@ Deno.test("round robin plays round by round; the champions are congratulated", a
     const f = feats(db, p);
     assert(f.includes("tour_round_robin") && !f.includes("tour_knockout"));
     assert(f.includes("tour_unbeaten") === !lostAGame, `feats ${f}`);
+  }
+});
+
+Deno.test("copa: groups and the crossed knockout", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
+  assert(cupGroups(ids(5)).length === 1, "one group below 6");
+  assert(cupGroups(ids(6)).map((g) => g.length).join() === "3,3");
+  assert(cupGroups(ids(11)).length === 2);
+  assert(cupGroups(ids(12)).length === 4);
+  assert(cupGroups(ids(32)).every((g) => g.length === 4) && cupGroups(ids(32)).length === 8);
+  const ko = cupKnockout([["a1", "a2"], ["b1", "b2"], ["c1", "c2"], ["d1", "d2"]]);
+  assert(
+    ko.map((p) => p.join("-")).join() === "a1-b2,c1-d2,b1-a2,d1-c2",
+    `${ko.map((p) => p.join("-"))}`,
+  );
+  assert(cupKnockout([["a1", "a2", "a3"]]).map((p) => p.join("-")).join() === "a1-a2");
+});
+
+Deno.test("copa: groups round by round, then semifinals and the final", async () => {
+  const db = new FakeDb();
+  const ids = Array.from({ length: 12 }, (_, i) => `c${i}`);
+  const all = people(db, ids, ["c0"]);
+  const { id } = await all.get("c0")!.t.create({
+    name: "Copa",
+    format: "cup",
+    entry: "pairs",
+    maxTeams: 8,
+    finalBestOf: 3,
+    shutoutEnds: true,
+    rules: { tempo: 0 },
+  });
+  for (let i = 0; i < 12; i += 2) {
+    const { code } = await all.get(ids[i])!.t.register({ tournamentId: id, as: "pair" }) as Json;
+    await all.get(ids[i + 1])!.t.register({ tournamentId: id, as: "join", code });
+  }
+  await all.get("c0")!.t.start({ tournamentId: id });
+  const matches = db.tables.tournament_matches;
+  // 6 pairs: two groups of 3, 3 rounds (one rests each round).
+  assert(matches.length === 6, `${matches.length} group matches`);
+  assert(new Set(matches.map((m) => m.group_no)).size === 2);
+  const t = db.tables.tournaments[0];
+  for (let i = 0; i < 20 && t.status === "running"; i++) {
+    const next = live(db);
+    assert(next, "a match to play");
+    if ((next.round as number) < CUP_KO_ROUND) {
+      assert(
+        matches.filter((m) => (m.round as number) < (next.round as number))
+          .every((m) => m.status === "done"),
+        "earlier group rounds over",
+      );
+    } else {
+      assert(
+        matches.filter((m) => (m.round as number) < CUP_KO_ROUND)
+          .every((m) => m.status === "done"),
+        "groups over before the knockout",
+      );
+    }
+    await playMatch(db, next, all);
+  }
+  assert((t.status as string) === "finished", `status ${t.status}`);
+  const ko = matches.filter((m) => (m.round as number) >= CUP_KO_ROUND);
+  assert(ko.length === 3, `${ko.length} knockout matches`);
+  const final = ko.find((m) => m.round === CUP_KO_ROUND + 1)!;
+  assert(final.best_of === 3 && final.winner === t.champion);
+  // The semifinals cross the groups.
+  const group = (team: unknown) =>
+    matches.find((m) => m.group_no != null && (m.team_a === team || m.team_b === team))!
+      .group_no;
+  for (const m of ko.filter((x) => x.round === CUP_KO_ROUND)) {
+    assert(group(m.team_a) !== group(m.team_b), "crossed");
+  }
+  for (const p of champions(db)) {
+    const f = feats(db, p);
+    assert(f.includes("tour_cup") && !f.includes("tour_knockout"), `feats ${f}`);
   }
 });
 

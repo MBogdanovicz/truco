@@ -402,6 +402,79 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
         ),
       );
     }
+    if (t.format == TournamentFormat.cup) {
+      final groups = <int>{for (final m in d.matches) ?m.group}.toList()
+        ..sort();
+      for (final g in groups) {
+        final games = d.matches.where((m) => m.group == g).toList();
+        final ids = {
+          for (final m in games) ...[?m.teamA, ?m.teamB],
+        };
+        final table = standingsOf([
+          for (final x in d.teams)
+            if (ids.contains(x.id)) x,
+        ], games);
+        out.add(
+          AppSection(
+            header: groupName(g),
+            footer: g == groups.last
+                ? 'Os dois primeiros de cada grupo vão para o mata-mata. '
+                      'V: vitórias · D: derrotas · S: saldo de tentos'
+                : null,
+            children: [
+              for (final (i, r) in table.indexed)
+                AppTile(
+                  title: '${i + 1}. ${r.team.label}',
+                  trailing: Text(
+                    '${r.wins} V  ${r.losses} D  '
+                    '${r.balance >= 0 ? '+' : ''}${r.balance} S',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  highlighted: r.team.has(_me),
+                ),
+            ],
+          ),
+        );
+      }
+      final ko = [
+        for (final r in rounds.keys.toList()..sort())
+          if (r >= TournamentMatch.cupKnockoutRound) r,
+      ];
+      if (ko.isNotEmpty) {
+        out.add(
+          AppSection(
+            header: 'Mata-mata',
+            footer: 'Arraste para o lado para ver as próximas rodadas.',
+            children: [
+              BracketView(
+                columns: [
+                  for (final r in ko)
+                    BracketColumn(
+                      _roundName(t, r, rounds[r]!.length),
+                      [...rounds[r]!]..sort((x, y) => x.slot.compareTo(y.slot)),
+                    ),
+                ],
+                info: (m) => _cardInfo(d, m),
+              ),
+            ],
+          ),
+        );
+      }
+      for (final round in rounds.keys.toList()..sort()) {
+        if (round >= TournamentMatch.cupKnockoutRound) continue;
+        out.add(
+          AppSection(
+            header: 'Fase de grupos: rodada $round',
+            children: [
+              for (final m in rounds[round]!)
+                if (!m.bye) _matchTile(d, m),
+            ],
+          ),
+        );
+      }
+      return out;
+    }
     if (t.format != TournamentFormat.roundRobin) {
       List<TournamentMatch> sorted(List<TournamentMatch> ms) =>
           [...ms]..sort((x, y) => x.slot.compareTo(y.slot));

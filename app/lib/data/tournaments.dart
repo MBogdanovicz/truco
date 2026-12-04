@@ -5,7 +5,7 @@ import '../domain/game/rules.dart';
 import '../domain/game/table_view.dart';
 import 'auth_repository.dart';
 
-enum TournamentFormat { knockout, doubleElimination, roundRobin }
+enum TournamentFormat { knockout, doubleElimination, roundRobin, cup }
 
 enum TournamentEntry { pairs, solo, both }
 
@@ -16,11 +16,13 @@ extension TournamentFormatLabel on TournamentFormat {
     TournamentFormat.knockout => 'Mata-mata',
     TournamentFormat.doubleElimination => 'Mata-mata com repescagem',
     TournamentFormat.roundRobin => 'Todos contra todos',
+    TournamentFormat.cup => 'Copa',
   };
   String get json => switch (this) {
     TournamentFormat.knockout => 'knockout',
     TournamentFormat.doubleElimination => 'double_elimination',
     TournamentFormat.roundRobin => 'round_robin',
+    TournamentFormat.cup => 'cup',
   };
 
   /// Has a bracket with a final (its series may differ).
@@ -31,6 +33,7 @@ extension TournamentFormatLabel on TournamentFormat {
     TournamentFormat.knockout => 32,
     TournamentFormat.doubleElimination => 16,
     TournamentFormat.roundRobin => 8,
+    TournamentFormat.cup => 32,
   };
 }
 
@@ -103,6 +106,7 @@ class Tournament {
     format: switch (r['format']) {
       'round_robin' => TournamentFormat.roundRobin,
       'double_elimination' => TournamentFormat.doubleElimination,
+      'cup' => TournamentFormat.cup,
       _ => TournamentFormat.knockout,
     },
     entry:
@@ -194,7 +198,14 @@ class TournamentMatch {
     this.scoreA,
     this.scoreB,
     this.walkover = false,
+    this.group,
   });
+
+  /// Copa: the group of a group-stage match (0: A).
+  final int? group;
+
+  /// Copa: the knockout's first round (the groups play before it).
+  static const cupKnockoutRound = 50;
 
   final String id;
   final int round;
@@ -242,8 +253,12 @@ class TournamentMatch {
     scoreA: r['score_a'] as int?,
     scoreB: r['score_b'] as int?,
     walkover: r['walkover'] == true,
+    group: r['group_no'] as int?,
   );
 }
+
+/// "Grupo A", "Grupo B"…
+String groupName(int g) => 'Grupo ${String.fromCharCode(65 + g)}';
 
 /// One row of a round robin table.
 class StandingRow {

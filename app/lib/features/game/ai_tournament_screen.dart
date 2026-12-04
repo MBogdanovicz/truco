@@ -32,6 +32,10 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
   int _finalBestOf = 1;
   bool _shutoutEnds = false;
 
+  bool get _isKnockout =>
+      _format == AiTournamentFormat.knockout ||
+      _format == AiTournamentFormat.doubleElimination;
+
   /// "12 × 0 elimina" only in a bracket: in a round robin the table counts
   /// wins, and a series cut short would cost the team that won it.
   bool get _hasSeries =>
@@ -142,17 +146,19 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
-            child: AppSegmented<bool>(
-              segments: const {false: 'Mata-mata', true: 'Todos contra todos'},
-              value: _format == AiTournamentFormat.roundRobin,
-              onChanged: (rr) => setState(
-                () => _format = rr
-                    ? AiTournamentFormat.roundRobin
-                    : AiTournamentFormat.knockout,
-              ),
+            child: AppSegmented<AiTournamentFormat>(
+              segments: const {
+                AiTournamentFormat.knockout: 'Mata-mata',
+                AiTournamentFormat.cup: 'Copa',
+                AiTournamentFormat.roundRobin: 'Pontos corridos',
+              },
+              value: _format == AiTournamentFormat.doubleElimination
+                  ? AiTournamentFormat.knockout
+                  : _format,
+              onChanged: (f) => setState(() => _format = f),
             ),
           ),
-          if (_format != AiTournamentFormat.roundRobin)
+          if (_isKnockout)
             AppTile(
               title: 'Repescagem',
               subtitle: 'Quem perde uma vez ainda tem chance.',
@@ -213,6 +219,10 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
               'Chave principal, repescagem e a grande final.',
             AiTournamentFormat.roundRobin =>
               'Você enfrenta todas as outras: ${_teams - 1} confrontos.',
+            AiTournamentFormat.cup =>
+              _teams == 4
+                  ? 'Um grupo de 4; os dois primeiros fazem a final.'
+                  : 'Dois grupos de 4, semifinal e final.',
           },
           children: [
             Padding(
@@ -288,6 +298,8 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
   String _roundLabel(AiTournament t, AiMatch m) {
     if (t.format == AiTournamentFormat.roundRobin) return 'Rodada ${m.round}';
     switch (m.bracket) {
+      case AiBracket.groups:
+        return 'Fase de grupos, rodada ${m.round}';
       case AiBracket.finals:
         return m.round == 200 ? 'Grande final' : 'Grande final (revanche)';
       case AiBracket.losers:
@@ -402,6 +414,24 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
             ],
           ),
         ),
+      if (t.format == AiTournamentFormat.cup)
+        for (var g = 0; g < t.groupCount; g++)
+          AppSection(
+            header: aiGroupName(g),
+            footer: g == t.groupCount - 1
+                ? 'Os dois primeiros de cada grupo seguem. Vitórias, depois '
+                      'saldo de tentos.'
+                : null,
+            children: [
+              for (final (i, s) in t.groupStandings(g).indexed)
+                AppTile(
+                  title: '${i + 1}º ${_teamName(t, s.team)}',
+                  subtitle:
+                      '${s.wins} ${s.wins == 1 ? 'vitória' : 'vitórias'} em '
+                      '${s.played} · saldo ${s.balance >= 0 ? '+' : ''}${s.balance}',
+                ),
+            ],
+          ),
       if (t.format == AiTournamentFormat.roundRobin)
         AppSection(
           header: 'Classificação',
