@@ -156,7 +156,7 @@ class _Row extends StatelessWidget {
                 : numbers?.copyWith(fontWeight: FontWeight.w700),
           ),
           cell(l == null ? 'D' : '${l.played - l.wins}', _num),
-          cell(l == null ? 'SP' : saldoText, _saldo),
+          cell(l == null ? 'ST' : saldoText, _saldo),
         ],
       ),
     );

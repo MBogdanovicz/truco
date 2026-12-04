@@ -431,7 +431,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
             footer: g == t.groupCount - 1
                 ? 'Em dourado, quem segue para o mata-mata: os dois primeiros '
                       'de cada grupo. J jogos · V vitórias · D derrotas · '
-                      'SP saldo de tentos.'
+                      'ST saldo de tentos.'
                 : null,
             qualify: 2,
             lines: [for (final s in t.groupStandings(g)) _line(t, s)],
@@ -440,7 +440,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
         StandingsTable(
           header: 'Classificação',
           footer:
-              'J jogos · V vitórias · D derrotas · SP saldo de tentos. '
+              'J jogos · V vitórias · D derrotas · ST saldo de tentos. '
               'Vitórias primeiro, depois o saldo.',
           medals: true,
           lines: [for (final s in t.standings) _line(t, s)],

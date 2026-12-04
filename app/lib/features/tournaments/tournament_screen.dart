@@ -398,7 +398,7 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
         StandingsTable(
           header: 'Classificação',
           footer:
-              'J jogos · V vitórias · D derrotas · SP saldo de tentos. '
+              'J jogos · V vitórias · D derrotas · ST saldo de tentos. '
               'Vitórias primeiro, depois o saldo.',
           medals: true,
           lines: [for (final r in table) _line(r)],
@@ -423,7 +423,7 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
             footer: g == groups.last
                 ? 'Em dourado, quem vai para o mata-mata: os dois primeiros '
                       'de cada grupo. J jogos · V vitórias · D derrotas · '
-                      'SP saldo de tentos.'
+                      'ST saldo de tentos.'
                 : null,
             qualify: 2,
             lines: [for (final r in table) _line(r)],
