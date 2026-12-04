@@ -10,4 +10,36 @@
   <string name="achievement_colao_de_grau" translatable="false">CgkI1Iv_lucZEAIQJw</string>
   <!--achievement Dominou a cartilha-->
   <string name="achievement_dominou_a_cartilha" translatable="false">CgkI1Iv_lucZEAIQKA</string>
+  <!--achievement Campeão de sofá-->
+  <string name="achievement_campeo_de_sof" translatable="false">CgkI1Iv_lucZEAIQKQ</string>
+  <!--achievement Estante de troféus-->
+  <string name="achievement_estante_de_trofus" translatable="false">CgkI1Iv_lucZEAIQKg</string>
+  <!--achievement Sala de troféus-->
+  <string name="achievement_sala_de_trofus" translatable="false">CgkI1Iv_lucZEAIQKw</string>
+  <!--achievement Sem segunda chance-->
+  <string name="achievement_sem_segunda_chance" translatable="false">CgkI1Iv_lucZEAIQLA</string>
+  <!--achievement Volta por cima-->
+  <string name="achievement_volta_por_cima" translatable="false">CgkI1Iv_lucZEAIQLQ</string>
+  <!--achievement Regularidade-->
+  <string name="achievement_regularidade" translatable="false">CgkI1Iv_lucZEAIQLg</string>
+  <!--achievement Copeiro-->
+  <string name="achievement_copeiro" translatable="false">CgkI1Iv_lucZEAIQLw</string>
+  <!--achievement Grand Slam-->
+  <string name="achievement_grand_slam" translatable="false">CgkI1Iv_lucZEAIQMA</string>
+  <!--achievement Chave cheia-->
+  <string name="achievement_chave_cheia" translatable="false">CgkI1Iv_lucZEAIQMQ</string>
+  <!--achievement Sem perder um jogo-->
+  <string name="achievement_sem_perder_um_jogo" translatable="false">CgkI1Iv_lucZEAIQMg</string>
+  <!--achievement Final de cinco-->
+  <string name="achievement_final_de_cinco" translatable="false">CgkI1Iv_lucZEAIQMw</string>
+  <!--achievement Baile na final-->
+  <string name="achievement_baile_na_final" translatable="false">CgkI1Iv_lucZEAIQNA</string>
+  <!--achievement Deixa o sorteio decidir-->
+  <string name="achievement_deixa_o_sorteio_decidir" translatable="false">CgkI1Iv_lucZEAIQNQ</string>
+  <!--achievement Carregou o piano-->
+  <string name="achievement_carregou_o_piano" translatable="false">CgkI1Iv_lucZEAIQNg</string>
+  <!--achievement Rei da mesa-->
+  <string name="achievement_rei_da_mesa" translatable="false">CgkI1Iv_lucZEAIQNw</string>
+  <!--achievement A taça do mundo é nossa-->
+  <string name="achievement_a_taa_do_mundo__nossa" translatable="false">CgkI1Iv_lucZEAIQOA</string>
 </resources>

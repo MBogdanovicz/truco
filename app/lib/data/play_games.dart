@@ -53,6 +53,22 @@ const _playGamesIds = <Achievement, String>{
   Achievement.courseIntermediate: 'CgkI1Iv_lucZEAIQJg',
   Achievement.courseAdvanced: 'CgkI1Iv_lucZEAIQJw',
   Achievement.courseAll: 'CgkI1Iv_lucZEAIQKA',
+  Achievement.cpuChampion: 'CgkI1Iv_lucZEAIQKQ',
+  Achievement.cpuChampion5: 'CgkI1Iv_lucZEAIQKg',
+  Achievement.cpuChampion25: 'CgkI1Iv_lucZEAIQKw',
+  Achievement.cpuKnockout: 'CgkI1Iv_lucZEAIQLA',
+  Achievement.cpuDouble: 'CgkI1Iv_lucZEAIQLQ',
+  Achievement.cpuRoundRobin: 'CgkI1Iv_lucZEAIQLg',
+  Achievement.cpuCup: 'CgkI1Iv_lucZEAIQLw',
+  Achievement.cpuAllFormats: 'CgkI1Iv_lucZEAIQMA',
+  Achievement.cpuEight: 'CgkI1Iv_lucZEAIQMQ',
+  Achievement.cpuUnbeaten: 'CgkI1Iv_lucZEAIQMg',
+  Achievement.cpuBo5Final: 'CgkI1Iv_lucZEAIQMw',
+  Achievement.cpuShutoutFinal: 'CgkI1Iv_lucZEAIQNA',
+  Achievement.cpuRandomPartner: 'CgkI1Iv_lucZEAIQNQ',
+  Achievement.cpuEasyPartner: 'CgkI1Iv_lucZEAIQNg',
+  Achievement.cpuPartners10: 'CgkI1Iv_lucZEAIQNw',
+  Achievement.tourCup: 'CgkI1Iv_lucZEAIQOA',
 };
 
 const _incrementalSteps = <Achievement, int>{

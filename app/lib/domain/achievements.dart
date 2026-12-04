@@ -155,7 +155,11 @@ enum Achievement {
     'Vença um torneio com um parceiro sorteado pelo app.',
     hidden: true,
   ),
-  tourCup('tour_cup', 'Campeão da copa', 'Vença um torneio no formato copa.'),
+  tourCup(
+    'tour_cup',
+    'A taça do mundo é nossa',
+    'Vença um torneio no formato copa.',
+  ),
 
   // Tournaments against the computer (on the device; the app reports them).
   cpuChampion(
@@ -182,13 +186,14 @@ enum Achievement {
     'cpu_double',
     'Volta por cima',
     'Seja campeão contra o computador depois de cair para a repescagem.',
+    hidden: true,
   ),
   cpuRoundRobin(
     'cpu_round_robin',
     'Regularidade',
     'Vença um torneio todos contra todos contra o computador.',
   ),
-  cpuCup('cpu_cup', 'Levantou a copa', 'Vença uma copa contra o computador.'),
+  cpuCup('cpu_cup', 'Copeiro', 'Vença uma copa contra o computador.'),
   cpuAllFormats(
     'cpu_all_formats',
     'Grand Slam',
@@ -229,7 +234,7 @@ enum Achievement {
   ),
   cpuPartners10(
     'cpu_partners_10',
-    'Joga com qualquer um',
+    'Rei da mesa',
     'Seja campeão contra o computador com 10 parceiros diferentes.',
   ),
 
