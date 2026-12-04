@@ -119,6 +119,11 @@ class TrucoBot {
   GameAction _answerRaise(PlayerView v, List<GameAction> legal) {
     final canReraise = legal.any((a) => a is Raise);
     if (level == AiLevel.easy) {
+      // Even a beginner sees a hand already decided: nothing left can beat
+      // the card on the table (or nothing can lose).
+      final sure = _sureOutcome(v);
+      if (sure == false) return Fold(v.seat);
+      if (sure == true) return Accept(v.seat);
       final r = _random.nextDouble();
       if (canReraise && r < 0.05) return Raise(v.seat);
       return r < (0.65 - style.run).clamp(0.1, 0.95)
@@ -159,6 +164,15 @@ class TrucoBot {
         : Fold(v.seat);
   }
 
+  /// true when the hand is surely won, false when surely lost, null when
+  /// it still depends on hidden cards (every sampled deal agrees).
+  bool? _sureOutcome(PlayerView v) {
+    final p = winProbability(v, samples: 40);
+    if (p <= 0.001) return false;
+    if (p >= 0.999) return true;
+    return null;
+  }
+
   /// What this player would answer to the raise if it were theirs to
   /// answer: the advice of the partner of whoever must answer.
   GameAction suggestAnswer(PlayerView v) {
@@ -189,6 +203,8 @@ class TrucoBot {
         leading && last != null && !last.tied && last.topSeat == v.seat;
     switch (level) {
       case AiLevel.easy:
+        // Never a truco on a hand already lost.
+        if (_sureOutcome(v) == false) return false;
         return _random.nextDouble() < (0.08 - style.raise).clamp(0.01, 0.5);
       case AiLevel.medium:
         if (justKilled) return _random.nextDouble() < 0.01;

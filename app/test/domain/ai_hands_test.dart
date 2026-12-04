@@ -102,4 +102,20 @@ void main() {
       }
     },
   );
+
+  test('even an easy player runs from a truco on a hand already lost '
+      '(Tonho: a queen left against the 3 on the table)', () {
+    final g = _hand('tonho_runs_a_lost_hand');
+    final start = g.handStarts[9];
+    final k = g.log.indexWhere((e) => e['t'] == 'accept' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.easy,
+        random: Random(seed),
+        style: personaNamed('Tonho')!.style,
+      ).decide(v);
+      expect(a, isA<Fold>(), reason: 'seed $seed');
+    }
+  });
 }
