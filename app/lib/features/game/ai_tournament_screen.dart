@@ -281,6 +281,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
                     bestOf: _bestOf,
                     finalBestOf: _format.hasFinal ? _finalBestOf : _bestOf,
                     shutoutEnds: _hasSeries && _shutoutEnds,
+                    randomPartner: _partner == _random,
                   ),
       ),
       const SizedBox(height: 24),

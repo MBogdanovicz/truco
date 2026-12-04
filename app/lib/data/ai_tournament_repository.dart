@@ -9,6 +9,7 @@ import '../domain/game/game_session.dart';
 import '../domain/game/personas.dart';
 import '../domain/game/rules.dart';
 import '../domain/scorekeeper/team.dart';
+import 'ai_tournament_achievements.dart';
 import 'hand_history.dart';
 
 /// Plays a whole game between two pairs of computer players and returns
@@ -78,6 +79,10 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
   }
 
   Future<void> _save() async {
+    final won = state;
+    if (won != null && won.champion == 0) {
+      await ref.read(aiTitlesProvider.notifier).won(won);
+    }
     try {
       final t = state;
       if (t == null) {
@@ -97,6 +102,7 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
     int bestOf = 1,
     int finalBestOf = 1,
     bool shutoutEnds = false,
+    bool randomPartner = false,
   }) {
     state = AiTournament.create(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -107,6 +113,7 @@ class AiTournamentNotifier extends Notifier<AiTournament?> {
       bestOf: bestOf,
       finalBestOf: finalBestOf,
       shutoutEnds: shutoutEnds,
+      randomPartner: randomPartner,
     );
     _save();
   }

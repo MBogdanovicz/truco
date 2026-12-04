@@ -2,7 +2,9 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:truco/data/ai_tournament_repository.dart';
+import 'package:truco/domain/achievements.dart';
 import 'package:truco/domain/game/ai_tournament.dart';
+import 'package:truco/domain/game/ai_tournament_feats.dart';
 import 'package:truco/domain/game/rules.dart';
 
 void main() {
@@ -140,6 +142,63 @@ void main() {
     // Saved and read back.
     final t = playAll(create(AiTournamentFormat.cup, 8), iWin: true);
     expect(AiTournament.fromJson(t.toJson())!.champion, 0);
+  });
+
+  test('achievements of a title against the computer', () {
+    final cup = playAll(
+      AiTournament.create(
+        id: 'c',
+        format: AiTournamentFormat.cup,
+        partner: 'Bia',
+        random: Random(2),
+        teamCount: 8,
+        finalBestOf: 5,
+        randomPartner: true,
+      ),
+      iWin: true,
+    );
+    expect(
+      aiChampionFeats(cup),
+      containsAll([
+        Achievement.cpuChampion,
+        Achievement.cpuCup,
+        Achievement.cpuEight,
+        Achievement.cpuUnbeaten,
+        Achievement.cpuBo5Final,
+        Achievement.cpuRandomPartner,
+      ]),
+    );
+    expect(aiChampionFeats(cup), isNot(contains(Achievement.cpuKnockout)));
+    // Through the repescagem: "Volta por cima", not unbeaten.
+    var de = create(AiTournamentFormat.doubleElimination, 4);
+    final first = de.myNextMatch!;
+    final m = de.matches[first];
+    de = de.record(first, m.a == 0 ? 5 : 12, m.a == 0 ? 12 : 5);
+    de = playAll(de, iWin: true);
+    expect(
+      aiChampionFeats(de),
+      containsAll([Achievement.cpuDouble, Achievement.cpuKnockout]),
+    );
+    expect(aiChampionFeats(de), isNot(contains(Achievement.cpuUnbeaten)));
+    // Lost: nothing.
+    expect(
+      aiChampionFeats(
+        playAll(create(AiTournamentFormat.knockout, 4), iWin: false),
+      ),
+      isEmpty,
+    );
+    // Counting titles: once each, formats and partners.
+    var titles = const AiTitles().plus(cup).plus(cup).plus(de);
+    expect(titles.titles, 2);
+    expect(titles.feats, isNot(contains(Achievement.cpuAllFormats)));
+    for (final f in [
+      AiTournamentFormat.knockout,
+      AiTournamentFormat.roundRobin,
+    ]) {
+      titles = titles.plus(playAll(create(f, 4, seed: 9), iWin: true));
+    }
+    expect(titles.feats, contains(Achievement.cpuAllFormats));
+    expect(AiTitles.fromJson(titles.toJson()).titles, titles.titles);
   });
 
   test('old saved tournaments are dropped', () {

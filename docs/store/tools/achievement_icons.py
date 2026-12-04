@@ -6,7 +6,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 GOLD = (224, 179, 65)
 RED = (214, 72, 58)
-FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+import os
+FONT = next(f for f in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf', '/usr/share/fonts/google-noto/NotoSans-Bold.ttf') if os.path.exists(f))
 S = 512
 
 def base():
@@ -254,7 +255,103 @@ COURSE = {
     'course_advanced': lambda: graduated(3),
 }
 
+# ------------------------------------------------- against the computer --
+
+DARK = (18, 82, 55)
+
+def robot(d, cx, cy, w):
+    """The computer: a small robot head (the badge of these achievements)."""
+    h = w * 0.72
+    d.line((cx, cy - h / 2, cx, cy - h / 2 - w * 0.2), fill=GOLD, width=max(4, int(w * 0.07)))
+    r = w * 0.08
+    d.ellipse((cx - r, cy - h / 2 - w * 0.2 - r, cx + r, cy - h / 2 - w * 0.2 + r), fill=GOLD)
+    d.rounded_rectangle((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), radius=w * 0.16, fill=GOLD)
+    e = w * 0.1
+    for sx in (-1, 1):
+        ex = cx + sx * w * 0.2
+        d.ellipse((ex - e, cy - h * 0.12 - e, ex + e, cy - h * 0.12 + e), fill=DARK)
+    d.rounded_rectangle((cx - w * 0.22, cy + h * 0.16, cx + w * 0.22, cy + h * 0.27), radius=3, fill=DARK)
+
+def cpu(draw):
+    """[draw](d) the symbol above, with the robot badge below."""
+    def make():
+        im, d = base()
+        draw(d)
+        robot(d, 256, 372, 64)
+        return im
+    return make
+
+def label(d, txt, cx, cy, size, color=GOLD):
+    d.text((cx, cy), txt, font=ImageFont.truetype(FONT, size), fill=color, anchor='mm')
+
+def groups_and_cup(d, top=150):
+    """Copa: two group tables feeding a cup."""
+    for gy in (top, top + 100):
+        d.rounded_rectangle((120, gy, 230, gy + 76), radius=8, outline=GOLD, width=8)
+        d.line((124, gy + 26, 226, gy + 26), fill=GOLD, width=6)
+        d.line((124, gy + 50, 226, gy + 50), fill=GOLD, width=6)
+        d.line((230, gy + 38, 280, gy + 38), fill=GOLD, width=8)
+    d.line((280, top + 38, 280, top + 138), fill=GOLD, width=8)
+    d.line((280, top + 88, 312, top + 88), fill=GOLD, width=8)
+    trophy(d, 352, top + 62, 66)
+
+def piano(d):
+    """Carregou o piano: a keyboard."""
+    d.rounded_rectangle((130, 170, 382, 320), radius=10, fill=GOLD)
+    for i in range(1, 7):
+        x = 130 + i * 36
+        d.line((x, 176, x, 314), fill=DARK, width=4)
+    for i in (1, 2, 4, 5, 6):
+        x = 130 + i * 36
+        d.rectangle((x - 11, 176, x + 11, 256), fill=DARK)
+
+def many_people(d):
+    for x, y in [(186, 150), (256, 140), (326, 150)]:
+        person(d, x, y, 24)
+    label(d, '× 10', 256, 300, 64)
+
+def bracket_eight(d):
+    ys = bracket(d, 120, 180, [150, 180, 210, 240, 270, 300, 330, 360][:8], width=6)
+    ys = bracket(d, 180, 240, ys, width=6)
+    ys = bracket(d, 240, 300, ys, width=6)
+    trophy(d, 350, ys[0] - 24, 56)
+
+def four_cups(d):
+    for x, y in [(196, 150), (316, 150), (196, 262), (316, 262)]:
+        trophy(d, x, y, 66)
+
+CPU = {
+    'cpu_champion': cpu(lambda d: trophy(d, 256, 150, 150)),
+    'cpu_champion_5': cpu(lambda d: (trophy(d, 200, 160, 110), label(d, '5', 340, 230, 130))),
+    'cpu_champion_25': cpu(lambda d: (trophy(d, 180, 160, 100), label(d, '25', 330, 230, 112))),
+    'cpu_knockout': cpu(lambda d: (bracket(d, 210, 290, bracket(d, 120, 210, [150, 196, 264, 310])), trophy(d, 345, 196, 70))),
+    'cpu_double': cpu(lambda d: (d.line((112, 170, 200, 300, 280, 200), fill=GOLD, width=22, joint='curve'),
+                                 d.polygon([(262, 176), (306, 170), (296, 216)], fill=GOLD),
+                                 trophy(d, 352, 160, 80))),
+    'cpu_round_robin': cpu(lambda d: (d.rounded_rectangle((150, 130, 362, 320), radius=14, outline=GOLD, width=12),
+                                      [d.line((156, y, 356, y), fill=GOLD, width=8) for y in (178, 226, 274)],
+                                      d.line((300, 136, 300, 316), fill=GOLD, width=8),
+                                      d.rectangle((150, 130, 362, 178), fill=GOLD))),
+    'cpu_cup': cpu(lambda d: groups_and_cup(d, 130)),
+    'cpu_all_formats': cpu(lambda d: [trophy(d, x, y, 70) for x, y in [(200, 130), (312, 130), (200, 236), (312, 236)]]),
+    'cpu_eight': cpu(lambda d: (label(d, '8', 196, 236, 190), trophy(d, 330, 170, 110))),
+    'cpu_unbeaten': cpu(lambda d: (d.polygon([(256, 118), (350, 152), (340, 268), (256, 336), (172, 268), (162, 152)], fill=GOLD),
+                                   d.line((210, 230, 246, 270, 308, 188), fill=DARK, width=24, joint='curve'))),
+    'cpu_bo5_final': cpu(lambda d: (d.rounded_rectangle((166, 140, 346, 320), radius=28, fill=GOLD),
+                                    [d.ellipse((x - 18, y - 18, x + 18, y + 18), fill=DARK)
+                                     for x, y in [(211, 185), (301, 185), (256, 230), (211, 275), (301, 275)]])),
+    'cpu_shutout_final': cpu(lambda d: (label(d, '12×0', 256, 170, 96), trophy(d, 256, 232, 80))),
+    'cpu_random_partner': cpu(lambda d: (person(d, 186, 180, 36), person(d, 326, 180, 36), label(d, '?', 256, 176, 110, RED))),
+    'cpu_easy_partner': cpu(piano),
+    'cpu_partners_10': cpu(many_people),
+    'tour_cup': lambda: (lambda im_d: (groups_and_cup(im_d[1], 168), im_d[0])[1])(base()),
+}
+
 if __name__ == '__main__':
+    if len(sys.argv) > 2 and sys.argv[2] == 'computador':
+        for name, draw in CPU.items():
+            draw().save(f'{sys.argv[1]}/{name}.png')
+        sys.exit()
     if len(sys.argv) > 2 and sys.argv[2] == 'treinar':
         for name, draw in COURSE.items():
             draw().save(f'{sys.argv[1]}/{name}.png')

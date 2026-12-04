@@ -234,12 +234,24 @@ class AiTournament {
     required this.format,
     required this.teams,
     required this.matches,
+    this.randomPartner = false,
   });
 
   final String id;
   final AiTournamentFormat format;
   final List<AiTeam> teams;
   final List<AiMatch> matches;
+
+  /// The partner was drawn by the app ("Sorteado").
+  final bool randomPartner;
+
+  AiTournament _with(List<AiMatch> list) => AiTournament(
+    id: id,
+    format: format,
+    teams: teams,
+    matches: list,
+    randomPartner: randomPartner,
+  );
 
   /// How many teams fit with the players there are (the person's partner
   /// is one of them): 8 once there are 15 players, otherwise 4.
@@ -257,6 +269,7 @@ class AiTournament {
     int bestOf = 1,
     int finalBestOf = 1,
     bool shutoutEnds = false,
+    bool randomPartner = false,
   }) {
     final others = [
       for (final p in personas)
@@ -291,6 +304,7 @@ class AiTournament {
       format: format,
       teams: teams,
       matches: matches,
+      randomPartner: randomPartner,
     )._resolve();
   }
 
@@ -555,7 +569,7 @@ class AiTournament {
         }
       }
     }
-    return AiTournament(id: id, format: format, teams: teams, matches: list);
+    return _with(list);
   }
 
   bool get finished => matches.every((m) => m.played);
@@ -597,12 +611,7 @@ class AiTournament {
     list[index] = m.copyWith(
       games: [...m.games, (a: scoreA, b: scoreB, gameId: gameId)],
     );
-    return AiTournament(
-      id: id,
-      format: format,
-      teams: teams,
-      matches: list,
-    )._resolve();
+    return _with(list)._resolve();
   }
 
   /// The person's group is over and they didn't make the first two.
@@ -674,6 +683,7 @@ class AiTournament {
     'f': format.name,
     't': [for (final t in teams) t.toJson()],
     'm': [for (final m in matches) m.toJson()],
+    if (randomPartner) 'rp': true,
   };
 
   /// Null for a tournament saved by an older version (started over).
@@ -690,6 +700,7 @@ class AiTournament {
         for (final m in j['m']! as List)
           AiMatch.fromJson((m as Map).cast<String, Object?>()),
       ],
+      randomPartner: j['rp'] == true,
     );
   }
 }
