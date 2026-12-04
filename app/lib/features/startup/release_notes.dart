@@ -169,5 +169,8 @@ const releaseNotes = <ReleaseNote>[
         'sem dupla ganha um parceiro, e duplas do computador preenchem as '
         'vagas.',
     'Conquistas novas para o torneio contra o computador.',
+    'Correções: o computador não encobre mais carta sem motivo e não aceita '
+        'truco em mão já perdida; o placar da série no fim do jogo ficou '
+        'certo.',
   ]),
 ];
