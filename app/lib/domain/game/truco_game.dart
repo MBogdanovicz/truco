@@ -632,6 +632,7 @@ class PlayerView {
   Team? get decisionTeam => _game.decisionTeam;
   Team? get lastRaiser => _game.lastRaiser;
   bool get iron => _game.iron;
+  bool get bothAtDecision => _game.bothAtDecision;
   int scoreOf(Team t) => _game.scores[t]!;
   List<RoundResult> get rounds => _game.rounds;
   List<Play> get currentPlays => _game.currentPlays;
