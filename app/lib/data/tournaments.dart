@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../domain/game/ai.dart';
 import '../domain/game/rules.dart';
 import '../domain/game/table_view.dart';
 import 'auth_repository.dart';
@@ -63,6 +64,7 @@ class Tournament {
     required this.bestOf,
     required this.finalBestOf,
     this.shutoutEnds = false,
+    this.botLevel,
     required this.status,
     this.champion,
     this.groupName,
@@ -86,6 +88,9 @@ class Tournament {
 
   /// "12 × 0 elimina": in a series, a 12 × 0 game ends it at once.
   final bool shutoutEnds;
+
+  /// "Completar com o computador": its level (null: people only).
+  final AiLevel? botLevel;
   final TournamentStatus status;
   final String? champion;
 
@@ -119,6 +124,7 @@ class Tournament {
     bestOf: (r['best_of'] as int?) ?? 1,
     finalBestOf: (r['final_best_of'] as int?) ?? 1,
     shutoutEnds: r['shutout_ends'] == true,
+    botLevel: AiLevel.values.asNameMap()[r['bot_level']],
     status:
         TournamentStatus.values.asNameMap()[r['status']] ??
         TournamentStatus.open,
@@ -138,6 +144,8 @@ class Tournament {
             ? ' (final: ${bestOfLabel(finalBestOf).toLowerCase()})'
             : ''),
     if (shutoutEnds) '12 × 0 elimina',
+    if (botLevel != null)
+      'completa com o computador (${botLevel!.label.toLowerCase()})',
     slow
         ? 'partida lenta'
         : '$roundDays ${roundDays == 1 ? 'dia' : 'dias'} por rodada',
@@ -147,35 +155,51 @@ class Tournament {
 class TournamentTeam {
   const TournamentTeam({
     required this.id,
-    required this.playerA,
+    this.playerA,
     required this.nameA,
     this.playerB,
     this.nameB = '',
     this.solo = false,
     this.seed,
+    this.botA = false,
+    this.botB = false,
   });
 
   final String id;
-  final String playerA;
+
+  /// Null: the computer plays this seat ([botA]).
+  final String? playerA;
   final String nameA;
   final String? playerB;
   final String nameB;
   final bool solo;
   final int? seed;
 
-  bool get complete => playerB != null;
+  /// The computer plays these seats.
+  final bool botA;
+  final bool botB;
+
+  bool get complete => playerB != null || botB;
+
+  /// Both players are the computer.
+  bool get computer => botA && botB;
   bool has(String? userId) =>
       userId != null && (playerA == userId || playerB == userId);
-  String get label => complete ? '$nameA e $nameB' : nameA;
+  String get label => complete
+      ? '$nameA${botA && !botB ? ' (computador)' : ''} e $nameB'
+            '${botB ? ' (computador)' : ''}'
+      : nameA;
 
   factory TournamentTeam.fromRow(Map<String, dynamic> r) => TournamentTeam(
     id: r['id'] as String,
-    playerA: r['player_a'] as String,
+    playerA: r['player_a'] as String?,
     nameA: (r['name_a'] as String?) ?? '',
     playerB: r['player_b'] as String?,
     nameB: (r['name_b'] as String?) ?? '',
     solo: r['solo'] == true,
     seed: r['seed'] as int?,
+    botA: r['bot_a'] == true,
+    botB: r['bot_b'] == true,
   );
 }
 
@@ -318,7 +342,10 @@ class TournamentDetail {
       teams.where((t) => t.has(userId)).firstOrNull;
 
   /// People signed up so far.
-  int get people => teams.fold(0, (n, t) => n + (t.complete ? 2 : 1));
+  int get people => teams.fold(
+    0,
+    (n, t) => n + (t.playerA != null ? 1 : 0) + (t.playerB != null ? 1 : 0),
+  );
 
   /// The next match [userId] has to play, if any.
   TournamentMatch? nextMatchOf(String? userId) {
@@ -381,7 +408,8 @@ class TournamentError implements Exception {
     'solo_only' => 'Neste torneio a inscrição é individual.',
     'not_owner' => 'Só quem criou o torneio pode fazer isso.',
     'too_few_teams' =>
-      'São precisas pelo menos 3 duplas completas para começar.',
+      'São precisas pelo menos 3 duplas completas para começar (ou alguém '
+          'inscrito, num torneio completado com o computador).',
     'already_started' => 'O torneio já começou.',
     'tournament_not_found' => 'Torneio não encontrado.',
     'not_in_tournament' => 'Só quem está no torneio pode assistir aos jogos.',
@@ -562,6 +590,7 @@ class TournamentsRepository {
     required int bestOf,
     required int finalBestOf,
     bool shutoutEnds = false,
+    AiLevel? botLevel,
   }) async {
     final r = await _call('create', {
       'name': name,
@@ -574,6 +603,7 @@ class TournamentsRepository {
       'bestOf': bestOf,
       'finalBestOf': finalBestOf,
       if (shutoutEnds) 'shutoutEnds': true,
+      if (botLevel != null) 'botLevel': botLevel.name,
     });
     return r['id'] as String;
   }

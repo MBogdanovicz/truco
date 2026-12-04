@@ -30,9 +30,11 @@ async function playMatch(db: FakeDb, match: Json, all: ReturnType<typeof people>
   const teams = db.tables.tournament_teams;
   const a = teams.find((t) => t.id === match.team_a)!;
   const b = teams.find((t) => t.id === match.team_b)!;
-  const seats = [a.player_a, b.player_a, a.player_b, b.player_b] as string[];
+  // Null: the computer plays that seat.
+  const seats = [a.player_a, b.player_a, a.player_b, b.player_b] as (string | null)[];
+  const people = seats.flatMap((id, i) => id ? [[i, id] as [number, string]] : []);
   const code = room().code as string;
-  for (const id of seats) {
+  for (const [, id] of people) {
     if (!db.tables.game_seats.some((s) => s.room_id === room().id && s.user_id === id)) {
       await all.get(id)!.g.join({ code });
     }
@@ -41,9 +43,9 @@ async function playMatch(db: FakeDb, match: Json, all: ReturnType<typeof people>
   for (; games < 6; games++) {
     if (room().status !== "playing") {
       if (match.status === "done") break;
-      await all.get(seats[1])!.g.start({ roomId: room().id });
+      await all.get(people[people.length - 1][1])!.g.start({ roomId: room().id });
     }
-    await playToEnd(db, room().id as string, new Map(seats.map((id, i) => [i, all.get(id)!.g])));
+    await playToEnd(db, room().id as string, new Map(people.map(([i, id]) => [i, all.get(id)!.g])));
     if (match.status === "done") {
       games++;
       break;
@@ -436,6 +438,73 @@ Deno.test("copa: groups round by round, then semifinals and the final", async ()
   for (const p of champions(db)) {
     const f = feats(db, p);
     assert(f.includes("tour_cup") && !f.includes("tour_knockout"), `feats ${f}`);
+  }
+});
+
+Deno.test("completed with the computer: a partner for who is alone, computer pairs", async () => {
+  const db = new FakeDb();
+  const ids = ["h0", "h1", "h2"];
+  const all = people(db, ids, ["h0"]);
+  const { id } = await all.get("h0")!.t.create({
+    name: "Com o computador",
+    format: "knockout",
+    entry: "pairs",
+    maxTeams: 8,
+    bestOf: 3,
+    botLevel: "easy",
+    rules: { tempo: 0 },
+  });
+  const { code } = await all.get("h0")!.t.register({ tournamentId: id, as: "pair" }) as Json;
+  await all.get("h1")!.t.register({ tournamentId: id, as: "join", code });
+  // h2's partner never came: the computer plays with h2.
+  await all.get("h2")!.t.register({ tournamentId: id, as: "pair" });
+  await all.get("h0")!.t.start({ tournamentId: id });
+  const teams = db.tables.tournament_teams;
+  assert(teams.length === 8, `${teams.length} teams`);
+  const lone = teams.find((x) => x.player_a === "h2")!;
+  assert(lone.bot_b === true && !lone.player_b && lone.name_b, "a computer partner");
+  const bots = teams.filter((x) => x.bot_a && x.bot_b);
+  assert(bots.length === 6 && bots.every((x) => !x.player_a && x.name_a && x.name_b));
+  const matches = db.tables.tournament_matches;
+  // Computer against computer: decided at once (a best of 3).
+  const cpu = matches.filter((m) =>
+    bots.some((x) => x.id === m.team_a) && bots.some((x) => x.id === m.team_b) && m.round === 1
+  );
+  assert(cpu.length >= 1 && cpu.every((m) => m.status === "done" && !m.room_id), "computer matches played");
+  assert(cpu.every((m) => Math.max(m.games_a as number, m.games_b as number) === 2));
+  const t = db.tables.tournaments[0];
+  for (let i = 0; i < 10 && t.status === "running"; i++) {
+    const next = live(db);
+    if (!next) break;
+    await playMatch(db, next, all);
+  }
+  assert((t.status as string) === "finished", `status ${t.status}`);
+  assert(matches.filter((m) => m.round === 3).length === 1 && t.champion, `a champion ${JSON.stringify(matches.map((m) => [m.round, m.slot, m.status, !!m.winner]))} ${t.champion}`);
+  // Nobody counts the computer for achievements.
+  assert(db.tables.achievements_unlocked.every((r) => typeof r.user_id === "string"));
+});
+
+Deno.test("one person and the computer, in every format", async () => {
+  for (const format of ["knockout", "double_elimination", "round_robin", "cup"]) {
+    const db = new FakeDb();
+    const all = people(db, ["z0"], ["z0"]);
+    const { id } = await all.get("z0")!.t.create({
+      name: "Sozinho",
+      format,
+      entry: "solo",
+      maxTeams: format === "cup" ? 8 : 4,
+      botLevel: "hard",
+      rules: { tempo: 0 },
+    });
+    await all.get("z0")!.t.register({ tournamentId: id, as: "solo" });
+    await all.get("z0")!.t.start({ tournamentId: id });
+    const t = db.tables.tournaments[0];
+    for (let i = 0; i < 30 && t.status === "running"; i++) {
+      const next = live(db);
+      assert(next, `${format}: a match to play`);
+      await playMatch(db, next, all);
+    }
+    assert((t.status as string) === "finished" && t.champion, `${format}: ${t.status}`);
   }
 });
 

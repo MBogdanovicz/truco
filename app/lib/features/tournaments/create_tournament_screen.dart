@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/game_prefs.dart';
 import '../../data/groups_repository.dart';
 import '../../data/tournaments.dart';
+import '../../domain/game/ai.dart';
 import '../../domain/game/rules.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../game/rule_options.dart';
@@ -28,6 +29,10 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
   int _bestOf = 1;
   int _finalBestOf = 1;
   bool _shutoutEnds = false;
+
+  /// "Completar com o computador" and its level.
+  bool _computer = false;
+  AiLevel _botLevel = AiLevel.medium;
 
   /// "12 × 0 elimina" only in a bracket: in a round robin the table counts
   /// wins, and a series cut short would cost the team that won it.
@@ -74,6 +79,7 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
             bestOf: _bestOf,
             finalBestOf: _format.hasFinal ? _finalBestOf : _bestOf,
             shutoutEnds: _hasSeries && _shutoutEnds,
+            botLevel: _computer ? _botLevel : null,
           );
       ref.invalidate(tournamentsProvider);
       if (mounted) context.go('/torneios/$id');
@@ -250,6 +256,33 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
                 onChanged: (v) => setState(() => _entry = v),
               ),
             ),
+          ],
+        ),
+        AppSection(
+          header: 'Computador',
+          footer: _computer
+              ? 'Quando o torneio começar, quem estiver sem dupla ganha um '
+                    'parceiro do computador, e duplas do computador completam '
+                    'as vagas até o máximo de duplas. Jogo só entre '
+                    'computadores é decidido na hora; nos outros, o computador '
+                    'joga no lugar dele. Esses jogos não contam para o ranking.'
+              : 'Só pessoas: quem estiver sem parceiro no começo fica de fora.',
+          children: [
+            AppTile(
+              title: 'Completar com o computador',
+              trailing: AppSwitch(
+                value: _computer,
+                onChanged: (v) => setState(() => _computer = v),
+              ),
+            ),
+            if (_computer)
+              _pad(
+                AppSegmented<AiLevel>(
+                  segments: {for (final l in AiLevel.values) l: l.label},
+                  value: _botLevel,
+                  onChanged: (v) => setState(() => _botLevel = v),
+                ),
+              ),
           ],
         ),
         AppSection(

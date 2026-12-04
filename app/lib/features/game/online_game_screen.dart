@@ -340,8 +340,19 @@ class _Lobby extends ConsumerWidget {
 
     final standing = myId != null && room.seatOf(myId!) == null;
 
+    // A tournament match with the computer in some seats: it starts when
+    // the people of the match are in.
+    final computerSeats = room.isTournament
+        ? [
+            for (var i = 0; i < room.bots.length; i++)
+              if (room.bots[i] != null && room.at(i) == null) i,
+          ]
+        : const <int>[];
+    final needed = 4 - computerSeats.length;
+
     Widget seatTile(int seat) {
       final who = room.at(seat);
+      final computer = computerSeats.contains(seat);
       final me = who != null && who.userId == myId;
       return AppTile(
         leading: AppTileIcon(
@@ -349,12 +360,14 @@ class _Lobby extends ConsumerWidget {
           color: who == null ? Colors.blueGrey : AppColors.felt,
         ),
         title: who == null
-            ? (room.isTournament
+            ? (room.isTournament && !computer
                   ? 'Esperando o jogador'
                   : 'Computador (${room.botLevel.label.toLowerCase()})')
             : (me ? '${who.name} (você)' : who.name),
         subtitle: who == null
-            ? (room.isTournament
+            ? (computer
+                  ? 'Joga pela dupla neste torneio.'
+                  : room.isTournament
                   ? 'Lugar de quem joga este jogo do torneio.'
                   : 'Lugar vazio. Toque para sentar aqui.')
             : (who.userId == room.hostId && !room.isTournament
@@ -433,7 +446,7 @@ class _Lobby extends ConsumerWidget {
                   label: 'Chamar os jogadores',
                   icon: context.icon(AppIcon.groups),
                   tonal: true,
-                  onPressed: sending || room.seats.length >= 4
+                  onPressed: sending || room.seats.length >= needed
                       ? null
                       : () => run(() async {
                           await ctrl.callPlayers();
@@ -546,7 +559,7 @@ class _Lobby extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 420),
             child: SizedBox(
               width: double.infinity,
-              child: room.isTournament && room.seats.length >= 4
+              child: room.isTournament && room.seats.length >= needed
                   ? AppButton(
                       label: 'Começar a partida',
                       icon: context.icon(AppIcon.play),
@@ -554,8 +567,9 @@ class _Lobby extends ConsumerWidget {
                     )
                   : room.isTournament
                   ? Text(
-                      'Jogo do torneio: começa sozinho quando as 4 pessoas '
-                      'entrarem (${room.seats.length} de 4 na sala).',
+                      'Jogo do torneio: começa sozinho quando as $needed '
+                      'pessoas entrarem (${room.seats.length} de $needed na '
+                      'sala).',
                       textAlign: TextAlign.center,
                     )
                   : isHost

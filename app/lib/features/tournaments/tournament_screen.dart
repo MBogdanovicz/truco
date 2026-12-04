@@ -307,7 +307,10 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
               enabled: !_busy,
               onTap: () async {
                 final alone = d.teams.where((x) => !x.complete).length;
-                final note = alone == 0
+                final note = t.botLevel != null
+                    ? ' Quem está sem parceiro ganha um do computador, e '
+                          'duplas do computador completam as vagas.'
+                    : alone == 0
                     ? ''
                     : t.entry == TournamentEntry.pairs
                     ? ' Quem está sem parceiro fica de fora.'
