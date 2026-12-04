@@ -198,9 +198,11 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
           if (_hasSeries)
             AppTile(
               title: '12 × 0 elimina',
-              subtitle:
-                  'Numa série, quem ganha um jogo de 12 × 0 leva a '
-                  'série na hora.',
+              subtitle: _format == AiTournamentFormat.cup
+                  ? 'Só no mata-mata: numa série, quem ganha um jogo de '
+                        '12 × 0 leva a série na hora.'
+                  : 'Numa série, quem ganha um jogo de 12 × 0 leva a '
+                        'série na hora.',
               trailing: AppSwitch(
                 value: _shutoutEnds,
                 onChanged: (v) => setState(() => _shutoutEnds = v),
