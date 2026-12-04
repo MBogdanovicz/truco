@@ -307,7 +307,8 @@ export function cupKnockout(tables: string[][]): [string | null, string | null][
   return out;
 }
 
-/** Round robin standings: wins, then tento balance, then tentos made. */
+/** Round robin standings: wins; among teams level on wins, the games
+ * between them (confronto direto), then tento balance, then tentos made. */
 export function standings(teams: string[], matches: Match[]) {
   const rows = new Map(teams.map((t) => [t, { team: t, played: 0, wins: 0, pf: 0, pa: 0 }]));
   for (const m of matches) {
@@ -324,8 +325,22 @@ export function standings(teams: string[], matches: Match[]) {
     b.pf += m.score_b ?? 0;
     b.pa += m.score_a ?? 0;
   }
-  return [...rows.values()].sort((x, y) =>
-    y.wins - x.wins || (y.pf - y.pa) - (x.pf - x.pa) || y.pf - x.pf
+  const all = [...rows.values()];
+  // Wins among the teams level on wins with this one.
+  const direct = new Map<string, number>();
+  for (const r of all) {
+    const level = new Set(all.filter((o) => o.wins === r.wins).map((o) => o.team));
+    direct.set(
+      r.team,
+      matches.filter((m) =>
+        m.status === "done" && m.winner === r.team &&
+        level.has(m.team_a ?? "") && level.has(m.team_b ?? "")
+      ).length,
+    );
+  }
+  return all.sort((x, y) =>
+    y.wins - x.wins || direct.get(y.team)! - direct.get(x.team)! ||
+    (y.pf - y.pa) - (x.pf - x.pa) || y.pf - x.pf
   );
 }
 

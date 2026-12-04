@@ -630,10 +630,11 @@ class AiTournament {
   List<AiStanding> groupStandings(int group) =>
       _table(matches.where((m) => m.group == group));
 
-  /// Round robin: wins first, then the balance of tentos.
+  /// Round robin: wins first, then confronto direto, then the balance.
   List<AiStanding> get standings => _table(matches);
 
-  /// Wins first, then the balance of tentos, of the teams in [list].
+  /// Wins first, then the games between the teams level on wins, then the
+  /// balance of tentos, of the teams in [list].
   static List<AiStanding> _table(Iterable<AiMatch> list) {
     final ids = <int>{
       for (final m in list) ...[?m.a, ?m.b],
@@ -657,9 +658,33 @@ class AiTournament {
         );
       }
     }
-    return rows.values.toList()..sort(
+    // Among teams level on wins, the games between them come first
+    // (confronto direto).
+    final all = rows.values.toList();
+    final direct = {
+      for (final r in all)
+        r.team: () {
+          final level = {
+            for (final o in all)
+              if (o.wins == r.wins) o.team,
+          };
+          return list
+              .where(
+                (m) =>
+                    m.played &&
+                    !m.skipped &&
+                    m.winner == r.team &&
+                    level.contains(m.a) &&
+                    level.contains(m.b),
+              )
+              .length;
+        }(),
+    };
+    return all..sort(
       (x, y) => y.wins != x.wins
           ? y.wins.compareTo(x.wins)
+          : direct[y.team] != direct[x.team]
+          ? direct[y.team]!.compareTo(direct[x.team]!)
           : y.balance.compareTo(x.balance),
     );
   }

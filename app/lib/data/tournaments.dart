@@ -296,8 +296,8 @@ class StandingRow {
   int get balance => pointsFor - pointsAgainst;
 }
 
-/// Wins, then tento balance, then tentos made (as the server decides the
-/// champion).
+/// Wins; among teams level on wins, the games between them (confronto
+/// direto), then tento balance, then tentos made (as the server decides).
 List<StandingRow> standingsOf(
   List<TournamentTeam> teams,
   List<TournamentMatch> matches,
@@ -317,9 +317,31 @@ List<StandingRow> standingsOf(
     b.pointsFor += m.scoreB ?? 0;
     b.pointsAgainst += m.scoreA ?? 0;
   }
-  return rows.values.toList()..sort(
+  final all = rows.values.toList();
+  final direct = <String, int>{
+    for (final r in all)
+      r.team.id: () {
+        final level = {
+          for (final o in all)
+            if (o.wins == r.wins) o.team.id,
+        };
+        return matches
+            .where(
+              (m) =>
+                  m.done &&
+                  !m.bye &&
+                  m.winner == r.team.id &&
+                  level.contains(m.teamA) &&
+                  level.contains(m.teamB),
+            )
+            .length;
+      }(),
+  };
+  return all..sort(
     (x, y) => y.wins != x.wins
         ? y.wins - x.wins
+        : direct[y.team.id] != direct[x.team.id]
+        ? direct[y.team.id]! - direct[x.team.id]!
         : y.balance != x.balance
         ? y.balance - x.balance
         : y.pointsFor - x.pointsFor,
