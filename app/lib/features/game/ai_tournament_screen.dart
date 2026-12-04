@@ -14,6 +14,7 @@ import '../../domain/game/personas.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../../ui/theme/app_theme.dart';
 import '../history/replay_screen.dart';
+import '../tournaments/standings_table.dart';
 import 'local_game_controller.dart';
 
 /// "Torneio contra o computador": the person and a partner of their choice
@@ -290,6 +291,14 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
 
   // ----------------------------------------------------------- bracket --
 
+  StandingsLine _line(AiTournament t, AiStanding s) => (
+    name: _teamName(t, s.team),
+    played: s.played,
+    wins: s.wins,
+    balance: s.balance,
+    isMe: s.team == 0,
+  );
+
   String _teamName(AiTournament t, int? i) => i == null
       ? 'A definir'
       : i == 0
@@ -417,35 +426,24 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
         ),
       if (t.format == AiTournamentFormat.cup)
         for (var g = 0; g < t.groupCount; g++)
-          AppSection(
+          StandingsTable(
             header: aiGroupName(g),
             footer: g == t.groupCount - 1
-                ? 'Os dois primeiros de cada grupo seguem. Vitórias, depois '
-                      'saldo de tentos.'
+                ? 'Em dourado, quem segue para o mata-mata: os dois primeiros '
+                      'de cada grupo. J jogos · V vitórias · D derrotas · '
+                      'SP saldo de tentos.'
                 : null,
-            children: [
-              for (final (i, s) in t.groupStandings(g).indexed)
-                AppTile(
-                  title: '${i + 1}º ${_teamName(t, s.team)}',
-                  subtitle:
-                      '${s.wins} ${s.wins == 1 ? 'vitória' : 'vitórias'} em '
-                      '${s.played} · saldo ${s.balance >= 0 ? '+' : ''}${s.balance}',
-                ),
-            ],
+            qualify: 2,
+            lines: [for (final s in t.groupStandings(g)) _line(t, s)],
           ),
       if (t.format == AiTournamentFormat.roundRobin)
-        AppSection(
+        StandingsTable(
           header: 'Classificação',
-          footer: 'Vitórias, depois saldo de tentos.',
-          children: [
-            for (final (i, s) in t.standings.indexed)
-              AppTile(
-                title: '${i + 1}º ${_teamName(t, s.team)}',
-                subtitle:
-                    '${s.wins} ${s.wins == 1 ? 'vitória' : 'vitórias'} em '
-                    '${s.played} · saldo ${s.balance >= 0 ? '+' : ''}${s.balance}',
-              ),
-          ],
+          footer:
+              'J jogos · V vitórias · D derrotas · SP saldo de tentos. '
+              'Vitórias primeiro, depois o saldo.',
+          medals: true,
+          lines: [for (final s in t.standings) _line(t, s)],
         ),
       for (final group in _groups(t))
         AppSection(

@@ -648,7 +648,8 @@ class PlayerView {
 
   /// The partner's cards when the rules let this seat see them: all of them
   /// in a mão de onze or when answering a raise; just the third card dealt to
-  /// the partner when this seat dealt. Never in a mão de ferro.
+  /// the partner when this seat dealt; just the first one when this seat is
+  /// the contra-pé (cut the deck). Never in a mão de ferro.
   List<Card>? get partnerHand {
     final g = _game;
     final r = g.rules;
@@ -662,6 +663,10 @@ class PlayerView {
     if (r.dealerSeesPartnerThirdCard && g.dealer == seat) {
       final third = g.dealtTo(partnerOf(seat))[2];
       if (partnerCards.contains(third)) return [third];
+    }
+    if (r.cutterSeesPartnerFirstCard && (seat + 1) % 4 == g.dealer) {
+      final first = g.dealtTo(partnerOf(seat))[0];
+      if (partnerCards.contains(first)) return [first];
     }
     return null;
   }

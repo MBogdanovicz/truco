@@ -32,6 +32,7 @@ class TrucoRules {
     this.seePartnerOnRaise = true,
     this.bothTeamsSeeOnDecision = true,
     this.dealerSeesPartnerThirdCard = true,
+    this.cutterSeesPartnerFirstCard = true,
     this.turnSeconds = 20,
     this.slowDays = 0,
   });
@@ -78,6 +79,11 @@ class TrucoRules {
   /// hand, while the partner still holds it).
   final bool dealerSeesPartnerThirdCard;
 
+  /// The contra-pé (who plays just before the dealer, on the dealer's left)
+  /// cuts the deck and sees the first card dealt to their partner (for the
+  /// whole hand, while the partner still holds it).
+  final bool cutterSeesPartnerFirstCard;
+
   /// Time for each move in online games, in seconds (0 = no limit). When it
   /// runs out, the computer moves for that person.
   final int turnSeconds;
@@ -118,6 +124,7 @@ class TrucoRules {
     bool? seePartnerOnRaise,
     bool? bothTeamsSeeOnDecision,
     bool? dealerSeesPartnerThirdCard,
+    bool? cutterSeesPartnerFirstCard,
     int? turnSeconds,
     int? slowDays,
   }) => TrucoRules(
@@ -136,6 +143,8 @@ class TrucoRules {
         bothTeamsSeeOnDecision ?? this.bothTeamsSeeOnDecision,
     dealerSeesPartnerThirdCard:
         dealerSeesPartnerThirdCard ?? this.dealerSeesPartnerThirdCard,
+    cutterSeesPartnerFirstCard:
+        cutterSeesPartnerFirstCard ?? this.cutterSeesPartnerFirstCard,
     turnSeconds: turnSeconds ?? this.turnSeconds,
     slowDays: slowDays ?? this.slowDays,
   );
@@ -149,6 +158,7 @@ class TrucoRules {
     'verNoTruco': seePartnerOnRaise,
     'verNaMaoDeOnze': bothTeamsSeeOnDecision,
     'terceiraCarta': dealerSeesPartnerThirdCard,
+    'primeiraCarta': cutterSeesPartnerFirstCard,
     'tempo': turnSeconds,
     if (slowDays > 0) 'lento': slowDays,
   };
@@ -161,6 +171,7 @@ class TrucoRules {
     seePartnerOnRaise: j['verNoTruco'] as bool?,
     bothTeamsSeeOnDecision: j['verNaMaoDeOnze'] as bool?,
     dealerSeesPartnerThirdCard: j['terceiraCarta'] as bool?,
+    cutterSeesPartnerFirstCard: j['primeiraCarta'] as bool?,
     turnSeconds: (j['tempo'] as num?)?.toInt(),
     slowDays: (j['lento'] as num?)?.toInt(),
   );

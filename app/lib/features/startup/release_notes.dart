@@ -173,4 +173,12 @@ const releaseNotes = <ReleaseNote>[
         'truco em mão já perdida; o placar da série no fim do jogo ficou '
         'certo.',
   ]),
+  ReleaseNote(15, [
+    'Nova regra: o contra-pé corta o baralho e vê a primeira carta do '
+        'parceiro.',
+    'Classificação dos torneios em tabela, com os classificados da Copa em '
+        'dourado.',
+    'Quando o 12 × 0 encerra a série, o fim do jogo avisa.',
+    'O computador não chama o jogo só com o gato ou a copas.',
+  ]),
 ];

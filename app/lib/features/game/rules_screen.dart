@@ -184,6 +184,10 @@ class TableRulesSection extends StatelessWidget {
         'Quem dá vê a 3ª carta do parceiro',
         yes(rules.dealerSeesPartnerThirdCard),
       ),
+      (
+        'Contra-pé vê a 1ª carta do parceiro',
+        yes(rules.cutterSeesPartnerFirstCard),
+      ),
       if (rules.isSlow)
         ('Partida lenta', '${slowDaysLabel(rules.slowDays)} por jogada')
       else

@@ -461,6 +461,15 @@ class LocalGameController extends Notifier<GameTableModel?> {
     };
   }
 
+  /// The tournament series ends at once on a 12 × 0.
+  bool get _seriesShutoutEnds {
+    final match = _setup?.aiTournamentMatch;
+    final t = ref.read(aiTournamentProvider);
+    if (match == null || t == null || match >= t.matches.length) return false;
+    final m = t.matches[match];
+    return m.shutoutEnds && m.bestOf > 1;
+  }
+
   /// Games in the tournament series (1: a single game).
   int get _seriesBestOf {
     final match = _setup?.aiTournamentMatch;
@@ -536,6 +545,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
           : _seriesBestOf > 1
           ? 'Série'
           : null,
+      shutoutEndsSeries: _seriesShutoutEnds,
       personas: true,
       busy: busy,
       tip: _tip,

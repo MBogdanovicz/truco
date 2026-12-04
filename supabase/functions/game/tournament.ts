@@ -781,7 +781,15 @@ export class Tournaments {
     const host = new Game(this.db, humans[0].user_id, false, humans[0].name);
     const { roomId, code } = await host.createForTournament({
       // "serie": games in the match, so the app knows when it's over.
-      rules: { ...t.rules, serie: m.best_of || 1, torneio: t.id },
+      // "zero": a 12 × 0 ends this series at once ("12 × 0 elimina").
+      rules: {
+        ...t.rules,
+        serie: m.best_of || 1,
+        torneio: t.id,
+        ...(t.shutout_ends && (m.best_of || 1) > 1 && m.group_no == null
+          ? { zero: true }
+          : {}),
+      },
       groupId: t.group_id,
       matchId: m.id,
       seats: slow ? humans : [],

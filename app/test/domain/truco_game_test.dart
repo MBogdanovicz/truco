@@ -348,6 +348,24 @@ void main() {
       );
       expect(off.viewFor(off.dealer).partnerHand, isNull);
     });
+
+    test('the contra-pé sees the first card dealt to the partner', () {
+      final g = fresh(TrucoRules.paulista, 9);
+      final cutter = (g.dealer + 3) % 4;
+      final partner = partnerOf(cutter);
+      expect(partner, nextSeat(g.dealer));
+      final first = g.dealtTo(partner)[0];
+      expect(g.viewFor(cutter).partnerHand, [first]);
+      expect(g.viewFor(partner).partnerHand, isNull);
+      // The partner leads: once that card is played, nothing more to see.
+      g.apply(PlayCard(partner, first));
+      expect(g.viewFor(cutter).partnerHand, isNull);
+      final off = fresh(
+        TrucoRules.paulista.copyWith(cutterSeesPartnerFirstCard: false),
+        9,
+      );
+      expect(off.viewFor((off.dealer + 3) % 4).partnerHand, isNull);
+    });
   });
 
   test('the partner sees a covered card; the others do not', () {
