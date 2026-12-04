@@ -5,7 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/achievements.dart';
+import '../domain/game/ai_tournament_feats.dart';
 import 'achievements_repository.dart';
+import 'ai_tournament_achievements.dart';
 import 'auth_repository.dart';
 import 'crash_reporting.dart';
 
@@ -51,6 +53,22 @@ const _playGamesIds = <Achievement, String>{
   Achievement.courseIntermediate: 'CgkI1Iv_lucZEAIQJg',
   Achievement.courseAdvanced: 'CgkI1Iv_lucZEAIQJw',
   Achievement.courseAll: 'CgkI1Iv_lucZEAIQKA',
+  Achievement.cpuChampion: 'CgkI1Iv_lucZEAIQKQ',
+  Achievement.cpuChampion5: 'CgkI1Iv_lucZEAIQKg',
+  Achievement.cpuChampion25: 'CgkI1Iv_lucZEAIQKw',
+  Achievement.cpuKnockout: 'CgkI1Iv_lucZEAIQLA',
+  Achievement.cpuDouble: 'CgkI1Iv_lucZEAIQLQ',
+  Achievement.cpuRoundRobin: 'CgkI1Iv_lucZEAIQLg',
+  Achievement.cpuCup: 'CgkI1Iv_lucZEAIQLw',
+  Achievement.cpuAllFormats: 'CgkI1Iv_lucZEAIQMA',
+  Achievement.cpuEight: 'CgkI1Iv_lucZEAIQMQ',
+  Achievement.cpuUnbeaten: 'CgkI1Iv_lucZEAIQMg',
+  Achievement.cpuBo5Final: 'CgkI1Iv_lucZEAIQMw',
+  Achievement.cpuShutoutFinal: 'CgkI1Iv_lucZEAIQNA',
+  Achievement.cpuRandomPartner: 'CgkI1Iv_lucZEAIQNQ',
+  Achievement.cpuEasyPartner: 'CgkI1Iv_lucZEAIQNg',
+  Achievement.cpuPartners10: 'CgkI1Iv_lucZEAIQNw',
+  Achievement.tourCup: 'CgkI1Iv_lucZEAIQOA',
 };
 
 const _incrementalSteps = <Achievement, int>{
@@ -59,6 +77,9 @@ const _incrementalSteps = <Achievement, int>{
   Achievement.veteran100: 100,
   Achievement.gameWins10: 10,
   Achievement.tourChampion3: 3,
+  Achievement.cpuChampion5: 5,
+  Achievement.cpuChampion25: 25,
+  Achievement.cpuPartners10: 10,
 };
 
 /// Incremental ones that count game wins (the others count ranked games,
@@ -94,6 +115,7 @@ class PlayGamesSync {
     int games,
     int gameWins,
     int titles,
+    AiTitles cpu,
   ) {
     final wanted = <String>{};
     for (final a in _playGamesIds.keys) {
@@ -101,6 +123,10 @@ class PlayGamesSync {
       if (steps != null) {
         final n = a == Achievement.tourChampion3
             ? titles
+            : a == Achievement.cpuPartners10
+            ? cpu.partners.length
+            : a.cpu
+            ? cpu.titles
             : _countsGameWins.contains(a)
             ? gameWins
             : games;
@@ -119,6 +145,7 @@ class PlayGamesSync {
     required int rankedGames,
     required int gameWins,
     required int titles,
+    AiTitles cpu = const AiTitles(),
   }) async {
     if (!supported || _running) return;
     final prefs = SharedPreferencesAsync();
@@ -129,6 +156,7 @@ class PlayGamesSync {
       rankedGames,
       gameWins,
       titles,
+      cpu,
     ).difference(sent);
     final attempt = '$userId|${(pending.toList()..sort()).join(',')}';
     if (pending.isEmpty || !_tried.add(attempt)) return;
@@ -244,5 +272,6 @@ final playGamesSyncProvider = FutureProvider.autoDispose<void>((ref) async {
     rankedGames: games,
     gameWins: gameWins,
     titles: titles,
+    cpu: ref.watch(aiTitlesProvider),
   );
 });

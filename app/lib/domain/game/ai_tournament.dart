@@ -8,7 +8,12 @@ enum AiTournamentFormat {
     'Mata-mata com repescagem',
     'Quem perde uma vez ainda tem chance; fora só com duas derrotas.',
   ),
-  roundRobin('Todos contra todos', 'Cada dupla joga com todas as outras.');
+  roundRobin('Todos contra todos', 'Cada dupla joga com todas as outras.'),
+  cup(
+    'Copa',
+    'Fase de grupos, todos contra todos no grupo; os dois primeiros de cada '
+        'grupo vão para o mata-mata.',
+  );
 
   const AiTournamentFormat(this.label, this.blurb);
   final String label;
@@ -37,28 +42,46 @@ class AiTeam {
 }
 
 /// Where a team of a match comes from: the winner or the loser of another
-/// match (by index), or the first grand final ("reset": the second final,
-/// played only if the team from the repescagem wins the first).
+/// match (by index), the first grand final ("reset": the second final,
+/// played only if the team from the repescagem wins the first), or (copa)
+/// a place in a group's table ([place] set, [match] is the group).
 class AiSource {
-  const AiSource({required this.match, this.loser = false, this.reset = false});
+  const AiSource({
+    required this.match,
+    this.loser = false,
+    this.reset = false,
+    this.place,
+  });
+
+  /// The group [group] team that ends in [place] (1 or 2).
+  const AiSource.group(int group, int this.place)
+    : match = group,
+      loser = false,
+      reset = false;
 
   final int match;
   final bool loser;
   final bool reset;
+  final int? place;
 
   Map<String, Object?> toJson() => {
     'm': match,
     if (loser) 'l': true,
     if (reset) 'r': true,
+    if (place != null) 'p': place,
   };
   static AiSource fromJson(Map<String, Object?> j) => AiSource(
     match: (j['m']! as num).toInt(),
     loser: j['l'] == true,
     reset: j['r'] == true,
+    place: (j['p'] as num?)?.toInt(),
   );
 }
 
-enum AiBracket { main, losers, finals }
+/// Copa: "Grupo A", "Grupo B"…
+String aiGroupName(int g) => 'Grupo ${String.fromCharCode(65 + g)}';
+
+enum AiBracket { main, losers, finals, groups }
 
 /// A series (one game or best of 3/5) between two teams (indexes in
 /// [AiTournament.teams]).
@@ -73,10 +96,14 @@ class AiMatch {
     this.games = const [],
     this.skipped = false,
     this.shutoutEnds = false,
+    this.group,
   });
 
+  /// Copa: the group of a group-stage match.
+  final int? group;
+
   /// Order of play (double elimination: losers' rounds after 100, finals
-  /// after 200).
+  /// after 200; copa: the knockout after 10).
   final int round;
   final int? a;
   final int? b;
@@ -137,6 +164,7 @@ class AiMatch {
     games: games ?? this.games,
     skipped: skipped ?? this.skipped,
     shutoutEnds: shutoutEnds,
+    group: group,
   );
 
   AiMatch withShutoutRule() => AiMatch(
@@ -149,6 +177,7 @@ class AiMatch {
     games: games,
     skipped: skipped,
     shutoutEnds: bestOf > 1,
+    group: group,
   );
 
   Map<String, Object?> toJson() => {
@@ -165,6 +194,7 @@ class AiMatch {
       ],
     if (skipped) 'x': true,
     if (shutoutEnds) 'z': true,
+    if (group != null) 'gr': group,
   };
 
   static AiMatch fromJson(Map<String, Object?> j) => AiMatch(
@@ -189,6 +219,7 @@ class AiMatch {
     ],
     skipped: j['x'] == true,
     shutoutEnds: j['z'] == true,
+    group: (j['gr'] as num?)?.toInt(),
   );
 }
 
@@ -203,12 +234,24 @@ class AiTournament {
     required this.format,
     required this.teams,
     required this.matches,
+    this.randomPartner = false,
   });
 
   final String id;
   final AiTournamentFormat format;
   final List<AiTeam> teams;
   final List<AiMatch> matches;
+
+  /// The partner was drawn by the app ("Sorteado").
+  final bool randomPartner;
+
+  AiTournament _with(List<AiMatch> list) => AiTournament(
+    id: id,
+    format: format,
+    teams: teams,
+    matches: list,
+    randomPartner: randomPartner,
+  );
 
   /// How many teams fit with the players there are (the person's partner
   /// is one of them): 8 once there are 15 players, otherwise 4.
@@ -226,6 +269,7 @@ class AiTournament {
     int bestOf = 1,
     int finalBestOf = 1,
     bool shutoutEnds = false,
+    bool randomPartner = false,
   }) {
     final others = [
       for (final p in personas)
@@ -247,15 +291,20 @@ class AiTournament {
         finalBestOf,
       ),
       AiTournamentFormat.roundRobin => _roundRobin(order, bestOf),
+      AiTournamentFormat.cup => _cup(order, bestOf, finalBestOf),
     };
-    // Never in a round robin: the table counts wins.
+    // Never in a round robin (nor a copa's groups): the table counts wins.
     final shutout = shutoutEnds && format != AiTournamentFormat.roundRobin;
-    final matches = [for (final m in built) shutout ? m.withShutoutRule() : m];
+    final matches = [
+      for (final m in built)
+        shutout && m.group == null ? m.withShutoutRule() : m,
+    ];
     return AiTournament(
       id: id,
       format: format,
       teams: teams,
       matches: matches,
+      randomPartner: randomPartner,
     )._resolve();
   }
 
@@ -398,17 +447,82 @@ class AiTournament {
     return out;
   }
 
-  static List<AiMatch> _roundRobin(List<int> order, int bestOf) {
+  static List<AiMatch> _roundRobin(List<int> order, int bestOf, {int? group}) {
     final size = order.length;
     final ring = [...order];
     final out = <AiMatch>[];
     for (var r = 1; r < size; r++) {
       for (var i = 0; i < size ~/ 2; i++) {
         out.add(
-          AiMatch(round: r, a: ring[i], b: ring[size - 1 - i], bestOf: bestOf),
+          AiMatch(
+            round: r,
+            a: ring[i],
+            b: ring[size - 1 - i],
+            bestOf: bestOf,
+            group: group,
+            bracket: group == null ? AiBracket.main : AiBracket.groups,
+          ),
         );
       }
       ring.insert(1, ring.removeLast());
+    }
+    return out;
+  }
+
+  /// Copa: groups of 4, everyone against everyone in the group; the first
+  /// two of each go to a crossed knockout (1º A × 2º B, 1º B × 2º A…). A
+  /// single group sends its first two to the final.
+  static List<AiMatch> _cup(List<int> order, int bestOf, int finalBo) {
+    final groups = max(1, order.length ~/ 4);
+    final out = <AiMatch>[
+      for (var g = 0; g < groups; g++)
+        ..._roundRobin(
+          order.sublist(g * 4, min(order.length, g * 4 + 4)),
+          bestOf,
+          group: g,
+        ),
+    ];
+    var prev = <int>[];
+    if (groups == 1) {
+      out.add(
+        AiMatch(
+          round: 11,
+          sources: const [AiSource.group(0, 1), AiSource.group(0, 2)],
+          bestOf: finalBo,
+        ),
+      );
+      return out;
+    }
+    for (var g = 0; g < groups; g += 2) {
+      for (final (x, y) in [(g, g + 1), (g + 1, g)]) {
+        prev.add(out.length);
+        out.add(
+          AiMatch(
+            round: 11,
+            sources: [AiSource.group(x, 1), AiSource.group(y, 2)],
+            bestOf: groups == 1 ? finalBo : bestOf,
+          ),
+        );
+      }
+    }
+    var round = 12;
+    while (prev.length > 1) {
+      final next = <int>[];
+      for (var i = 0; i < prev.length; i += 2) {
+        next.add(out.length);
+        out.add(
+          AiMatch(
+            round: round,
+            sources: [
+              AiSource(match: prev[i]),
+              AiSource(match: prev[i + 1]),
+            ],
+            bestOf: prev.length == 2 ? finalBo : bestOf,
+          ),
+        );
+      }
+      prev = next;
+      round++;
     }
     return out;
   }
@@ -439,6 +553,11 @@ class AiTournament {
         }
         int? from(AiSource? s) {
           if (s == null) return null;
+          if (s.place != null) {
+            final games = list.where((x) => x.group == s.match);
+            if (!games.every((x) => x.played)) return null;
+            return _table(games).elementAtOrNull(s.place! - 1)?.team;
+          }
           final src = list[s.match];
           return s.loser ? src.loser : src.winner;
         }
@@ -450,7 +569,7 @@ class AiTournament {
         }
       }
     }
-    return AiTournament(id: id, format: format, teams: teams, matches: list);
+    return _with(list);
   }
 
   bool get finished => matches.every((m) => m.played);
@@ -479,6 +598,9 @@ class AiTournament {
       AiTournamentFormat.knockout => losses >= 1,
       AiTournamentFormat.doubleElimination => losses >= 2,
       AiTournamentFormat.roundRobin => false,
+      AiTournamentFormat.cup =>
+        matches.any((m) => m.group == null && m.played && m.loser == 0) ||
+            _outOfGroup,
     };
   }
 
@@ -489,28 +611,44 @@ class AiTournament {
     list[index] = m.copyWith(
       games: [...m.games, (a: scoreA, b: scoreB, gameId: gameId)],
     );
-    return AiTournament(
-      id: id,
-      format: format,
-      teams: teams,
-      matches: list,
-    )._resolve();
+    return _with(list)._resolve();
   }
 
+  /// The person's group is over and they didn't make the first two.
+  bool get _outOfGroup {
+    final mine = matches.where((m) => m.group != null && m.mine);
+    if (mine.isEmpty || !mine.every((m) => m.played)) return false;
+    final g = mine.first.group;
+    final table = groupStandings(g!);
+    return table.indexWhere((r) => r.team == 0) >= 2;
+  }
+
+  /// Copa: the groups, in order.
+  int get groupCount => matches.map((m) => m.group ?? -1).fold(-1, max) + 1;
+
+  /// Copa: a group's table.
+  List<AiStanding> groupStandings(int group) =>
+      _table(matches.where((m) => m.group == group));
+
   /// Round robin: wins first, then the balance of tentos.
-  List<AiStanding> get standings {
-    final rows = [
-      for (var t = 0; t < teams.length; t++)
-        (team: t, played: 0, wins: 0, balance: 0),
-    ];
-    for (final m in matches.where((m) => m.played && !m.skipped)) {
+  List<AiStanding> get standings => _table(matches);
+
+  /// Wins first, then the balance of tentos, of the teams in [list].
+  static List<AiStanding> _table(Iterable<AiMatch> list) {
+    final ids = <int>{
+      for (final m in list) ...[?m.a, ?m.b],
+    }.toList()..sort();
+    final rows = {
+      for (final t in ids) t: (team: t, played: 0, wins: 0, balance: 0),
+    };
+    for (final m in list.where((m) => m.played && !m.skipped)) {
       final ours = m.games.fold(0, (s, g) => s + g.a);
       final theirs = m.games.fold(0, (s, g) => s + g.b);
       for (final (team, plus, minus, won) in [
         (m.a!, ours, theirs, m.winner == m.a),
         (m.b!, theirs, ours, m.winner == m.b),
       ]) {
-        final r = rows[team];
+        final r = rows[team]!;
         rows[team] = (
           team: team,
           played: r.played + 1,
@@ -519,7 +657,7 @@ class AiTournament {
         );
       }
     }
-    return rows..sort(
+    return rows.values.toList()..sort(
       (x, y) => y.wins != x.wins
           ? y.wins.compareTo(x.wins)
           : y.balance.compareTo(x.balance),
@@ -530,7 +668,8 @@ class AiTournament {
     if (!finished) return null;
     return switch (format) {
       AiTournamentFormat.roundRobin => standings.first.team,
-      AiTournamentFormat.knockout => matches.last.winner,
+      AiTournamentFormat.knockout ||
+      AiTournamentFormat.cup => matches.last.winner,
       AiTournamentFormat.doubleElimination =>
         matches.last.skipped
             ? matches[matches.length - 2].winner
@@ -544,6 +683,7 @@ class AiTournament {
     'f': format.name,
     't': [for (final t in teams) t.toJson()],
     'm': [for (final m in matches) m.toJson()],
+    if (randomPartner) 'rp': true,
   };
 
   /// Null for a tournament saved by an older version (started over).
@@ -560,6 +700,7 @@ class AiTournament {
         for (final m in j['m']! as List)
           AiMatch.fromJson((m as Map).cast<String, Object?>()),
       ],
+      randomPartner: j['rp'] == true,
     );
   }
 }

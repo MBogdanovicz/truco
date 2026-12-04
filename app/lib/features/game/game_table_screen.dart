@@ -101,8 +101,7 @@ class GameTableScreen extends ConsumerWidget {
           gameOverExtra: !tournament
               ? null
               : seriesGoesOn
-              ? 'Série: ${series.scoreLine.split(' (').first}. '
-                    '${aiBestOfLabel(series.bestOf)}.'
+              ? '${aiBestOfLabel(series.bestOf)}: a série continua.'
               : 'O resultado já está no torneio. Toque em Sair para voltar '
                     'à chave.',
           onMark: () => _toggleMark(context, ctrl),

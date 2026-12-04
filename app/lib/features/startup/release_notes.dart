@@ -161,4 +161,16 @@ const releaseNotes = <ReleaseNote>[
     'Torneio contra o computador com 4 ou 8 duplas, repescagem e séries '
         '(melhor de 3 ou de 5, também só na final).',
   ]),
+  ReleaseNote(14, [
+    'Novo formato de torneio: Copa. Fase de grupos e, depois, mata-mata '
+        'cruzado com os dois primeiros de cada grupo. Online e contra o '
+        'computador.',
+    'Torneios online podem ser completados com o computador: quem estiver '
+        'sem dupla ganha um parceiro, e duplas do computador preenchem as '
+        'vagas.',
+    'Conquistas novas para o torneio contra o computador.',
+    'Correções: o computador não encobre mais carta sem motivo e não aceita '
+        'truco em mão já perdida; o placar da série no fim do jogo ficou '
+        'certo.',
+  ]),
 ];

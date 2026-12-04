@@ -122,7 +122,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
 
   void start(LocalGameSetup setup) {
     _setup = setup;
-    _wins = const {Team.a: 0, Team.b: 0};
+    _wins = _seriesWins() ?? const {Team.a: 0, Team.b: 0};
     // Who sits at the table: chosen (a tournament match) or drawn from the
     // players of each level, and the same ones for the rematches.
     final people =
@@ -268,6 +268,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
     _hint = null;
     _hintKey = null;
     _report = CoachReport();
+    _tournamentCounted = false;
     _saved = SavedGame(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       at: DateTime.now(),
@@ -438,9 +439,56 @@ class LocalGameController extends Notifier<GameTableModel?> {
   bool get waitingForHuman => state?.canAct ?? false;
 
   void _play(Frames frames) {
+    // Saved and counted before any frame shows: the end-of-game panel
+    // reads the series with this game in it.
+    _record();
+    _recordTournamentGame();
     final mine = frames[humanSeat] ?? const [];
     if (mine.isNotEmpty) _player.enqueue(mine);
-    _record();
+  }
+
+  /// In a tournament series: its games won by each side (the person is
+  /// team a), so the end of the game shows the series, not the sitting.
+  Map<Team, int>? _seriesWins() {
+    final match = _setup?.aiTournamentMatch;
+    final t = ref.read(aiTournamentProvider);
+    if (match == null || t == null || match >= t.matches.length) return null;
+    final m = t.matches[match];
+    final mineA = m.a == 0;
+    return {
+      Team.a: mineA ? m.winsA : m.winsB,
+      Team.b: mineA ? m.winsB : m.winsA,
+    };
+  }
+
+  /// Games in the tournament series (1: a single game).
+  int get _seriesBestOf {
+    final match = _setup?.aiTournamentMatch;
+    final t = ref.read(aiTournamentProvider);
+    if (match == null || t == null || match >= t.matches.length) return 1;
+    return t.matches[match].bestOf;
+  }
+
+  /// The game of a tournament series that this one is, already counted.
+  bool _tournamentCounted = false;
+
+  /// Counts the result in the tournament against the computer as soon as
+  /// the game is decided, not when its last frame shows: leaving the table
+  /// during the last animation must not lose it.
+  void _recordTournamentGame() {
+    final s = _session, match = _setup?.aiTournamentMatch;
+    if (s == null || match == null || _tournamentCounted) return;
+    if (s.game.phase != GamePhase.gameOver) return;
+    _tournamentCounted = true;
+    final us = teamOfSeat(humanSeat);
+    ref
+        .read(aiTournamentProvider.notifier)
+        .recordMine(
+          match,
+          s.game.scores[us] ?? 0,
+          s.game.scores[us.other] ?? 0,
+          gameId: _saved?.id,
+        );
   }
 
   void _show(TableView view, {bool busy = false}) {
@@ -448,7 +496,8 @@ class LocalGameController extends Notifier<GameTableModel?> {
     if (view.phase == GamePhase.gameOver &&
         before != GamePhase.gameOver &&
         view.winner != null) {
-      _wins = {..._wins, view.winner!: _wins[view.winner!]! + 1};
+      _wins =
+          _seriesWins() ?? {..._wins, view.winner!: _wins[view.winner!]! + 1};
       final exam = _setup?.exam;
       _examResult = exam == null
           ? null
@@ -458,19 +507,6 @@ class LocalGameController extends Notifier<GameTableModel?> {
                 '${exam.lower}.';
       if (exam != null && view.winner == teamOfSeat(humanSeat)) {
         ref.read(trainingExamsProvider.notifier).pass(exam);
-      }
-      final match = _setup?.aiTournamentMatch;
-      if (match != null) {
-        _record();
-        final us = teamOfSeat(humanSeat);
-        ref
-            .read(aiTournamentProvider.notifier)
-            .recordMine(
-              match,
-              view.scores[us] ?? 0,
-              view.scores[us.other] ?? 0,
-              gameId: _saved?.id,
-            );
       }
     } else if (view.phase != GamePhase.gameOver) {
       _examResult = null;
@@ -495,6 +531,11 @@ class LocalGameController extends Notifier<GameTableModel?> {
       view: view,
       names: _names,
       wins: _wins,
+      winsLabel: !inAiTournament
+          ? 'Placar da noite'
+          : _seriesBestOf > 1
+          ? 'Série'
+          : null,
       personas: true,
       busy: busy,
       tip: _tip,

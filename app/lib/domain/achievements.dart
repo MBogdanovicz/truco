@@ -155,6 +155,88 @@ enum Achievement {
     'Vença um torneio com um parceiro sorteado pelo app.',
     hidden: true,
   ),
+  tourCup(
+    'tour_cup',
+    'A taça do mundo é nossa',
+    'Vença um torneio no formato copa.',
+  ),
+
+  // Tournaments against the computer (on the device; the app reports them).
+  cpuChampion(
+    'cpu_champion',
+    'Campeão de sofá',
+    'Vença um torneio contra o computador.',
+  ),
+  cpuChampion5(
+    'cpu_champion_5',
+    'Estante de troféus',
+    'Vença 5 torneios contra o computador.',
+  ),
+  cpuChampion25(
+    'cpu_champion_25',
+    'Sala de troféus',
+    'Vença 25 torneios contra o computador.',
+  ),
+  cpuKnockout(
+    'cpu_knockout',
+    'Sem segunda chance',
+    'Vença um mata-mata contra o computador.',
+  ),
+  cpuDouble(
+    'cpu_double',
+    'Volta por cima',
+    'Seja campeão contra o computador depois de cair para a repescagem.',
+    hidden: true,
+  ),
+  cpuRoundRobin(
+    'cpu_round_robin',
+    'Regularidade',
+    'Vença um torneio todos contra todos contra o computador.',
+  ),
+  cpuCup('cpu_cup', 'Copeiro', 'Vença uma copa contra o computador.'),
+  cpuAllFormats(
+    'cpu_all_formats',
+    'Grand Slam',
+    'Vença contra o computador nos quatro formatos: mata-mata, com '
+        'repescagem, todos contra todos e copa.',
+  ),
+  cpuEight(
+    'cpu_eight',
+    'Chave cheia',
+    'Vença um torneio de 8 duplas contra o computador.',
+  ),
+  cpuUnbeaten(
+    'cpu_unbeaten',
+    'Sem perder um jogo',
+    'Seja campeão contra o computador sem perder nenhum jogo.',
+  ),
+  cpuBo5Final(
+    'cpu_bo5_final',
+    'Final de cinco',
+    'Vença uma final melhor de 5 contra o computador.',
+  ),
+  cpuShutoutFinal(
+    'cpu_shutout_final',
+    'Baile na final',
+    'Ganhe um jogo da final por 12 × 0 contra o computador.',
+    hidden: true,
+  ),
+  cpuRandomPartner(
+    'cpu_random_partner',
+    'Deixa o sorteio decidir',
+    'Seja campeão contra o computador com o parceiro sorteado.',
+  ),
+  cpuEasyPartner(
+    'cpu_easy_partner',
+    'Carregou o piano',
+    'Seja campeão contra o computador com um parceiro de nível fácil.',
+    hidden: true,
+  ),
+  cpuPartners10(
+    'cpu_partners_10',
+    'Rei da mesa',
+    'Seja campeão contra o computador com 10 parceiros diferentes.',
+  ),
 
   // Treinar: the exam at the end of each level (a game with the professor).
   courseBasic(
@@ -198,6 +280,9 @@ enum Achievement {
 
   /// From tournaments.
   bool get tournament => id.startsWith('tour_');
+
+  /// From tournaments against the computer.
+  bool get cpu => id.startsWith('cpu_');
 
   /// From the Treinar exams.
   bool get course => id.startsWith('course_');

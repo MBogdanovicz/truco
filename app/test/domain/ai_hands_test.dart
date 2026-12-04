@@ -102,4 +102,48 @@ void main() {
       }
     },
   );
+
+  test('even an easy player runs from a truco on a hand already lost '
+      '(Tonho: a queen left against the 3 on the table)', () {
+    final g = _hand('tonho_runs_a_lost_hand');
+    final start = g.handStarts[9];
+    final k = g.log.indexWhere((e) => e['t'] == 'accept' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.easy,
+        random: Random(seed),
+        style: personaNamed('Tonho')!.style,
+      ).decide(v);
+      expect(a, isA<Fold>(), reason: 'seed $seed');
+    }
+  });
+
+  test('Seu Lúcio never covers a card that ties or when no raise is left', () {
+    // (fixture, log entry, the card that must go face up)
+    for (final (name, k, card) in [
+      // First round ours: the 2 ties the 2 shown, and the tie wins the hand.
+      ('lucio_covers_the_second', 8, '2p'),
+      // First round ours: the king ties the king shown, same thing.
+      ('lucio_covers_needlessly', 21, null),
+      // Mão de onze: no truco to bait, the 3 face up may close the hand.
+      ('lucio_covers_needlessly', 141, null),
+    ]) {
+      final v = _hand(name).session(k).game.viewFor(2);
+      for (var seed = 0; seed < 40; seed++) {
+        final a = TrucoBot(
+          AiLevel.hard,
+          random: Random(seed),
+          style: personaNamed('Seu Lúcio')!.style,
+        ).decide(v);
+        if (a is Raise) continue;
+        expect(a, isA<PlayCard>(), reason: '$name $k seed $seed');
+        a as PlayCard;
+        expect(a.covered, isFalse, reason: '$name $k seed $seed');
+        if (card != null) {
+          expect(a.card.id, card, reason: '$name $k seed $seed');
+        }
+      }
+    }
+  });
 }

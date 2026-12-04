@@ -41,7 +41,7 @@ class AchievementsScreen extends ConsumerWidget {
                     'jogadores com conta e as duas duplas confirmando o placar.',
                 children: [
                   for (final a in Achievement.values)
-                    if (!a.game && !a.tournament && !a.course)
+                    if (!a.game && !a.tournament && !a.course && !a.cpu)
                       _tile(context, a, unlocked),
                 ],
               ),
@@ -63,6 +63,17 @@ class AchievementsScreen extends ConsumerWidget {
                 children: [
                   for (final a in Achievement.values)
                     if (a.tournament) _tile(context, a, unlocked),
+                ],
+              ),
+              AppSection(
+                header: 'Torneio contra o computador',
+                footer:
+                    'Nos torneios contra o computador, jogados neste aparelho. '
+                    'Valem com a conta conectada; os ganhos antes disso entram '
+                    'no próximo título.',
+                children: [
+                  for (final a in Achievement.values)
+                    if (a.cpu) _tile(context, a, unlocked),
                 ],
               ),
               AppSection(

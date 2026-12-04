@@ -8,7 +8,7 @@
 // when a tournament game ends; game-sweep calls sweep() for walkovers.
 
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { Game, type Json, Refused, slowDays } from "./game.ts";
+import { Game, type Json, playComputerGame, Refused, slowDays } from "./game.ts";
 import { sendPush } from "../_shared/push.ts";
 
 const WEB_APP_URL = Deno.env.get("WEB_APP_URL") ?? "https://truco.mytrophies.app";
@@ -21,7 +21,7 @@ export interface Tourney {
   name: string;
   owner_id: string;
   group_id: string | null;
-  format: "knockout" | "round_robin" | "double_elimination";
+  format: "knockout" | "round_robin" | "double_elimination" | "cup";
   entry: "pairs" | "solo" | "both";
   rules: Json;
   round_days: number;
@@ -30,18 +30,46 @@ export interface Tourney {
   final_best_of: number;
   /** "12 × 0 elimina": in a series, a 12 × 0 game ends it at once. */
   shutout_ends?: boolean;
+  /** "Completar com o computador": its level, or null (people only). */
+  bot_level?: string | null;
   status: "open" | "running" | "finished" | "cancelled";
 }
 
 export interface Team {
   id: string;
   tournament_id: string;
-  player_a: string;
+  /** Null for a computer player ([bot_a]). */
+  player_a: string | null;
   name_a: string;
   player_b: string | null;
   name_b: string;
   solo: boolean;
   seed: number | null;
+  /** The computer plays this seat (a computer partner or pair). */
+  bot_a?: boolean;
+  bot_b?: boolean;
+}
+
+/** Both seats taken, by people or the computer. */
+function complete(t: Team): boolean {
+  return !!(t.player_b || t.bot_b);
+}
+
+/** Names of the computer players, by level (as in the app's personas). */
+const COMPUTER_NAMES: Record<string, string[]> = {
+  easy: ["Zeca", "Tonho", "Bia", "Biba", "Rugilo", "Bean", "Soriane"],
+  medium: ["Dona Cida", "Juca Facão", "Tião", "Satrustegue", "Roy", "Índio", "Buiú", "Prego"],
+  hard: ["Seu Lúcio", "Valdo", "Marta", "Cido", "Gidalte", "Damian", "Passo Longo"],
+};
+
+/** [count] names for the computer at [level], drawn; numbered once the
+ * list runs out ("Zeca 2"). */
+export function computerNames(level: string, count: number): string[] {
+  const names = shuffle(COMPUTER_NAMES[level] ?? COMPUTER_NAMES.medium);
+  return Array.from({ length: count }, (_, i) => {
+    const round = Math.floor(i / names.length);
+    return names[i % names.length] + (round ? ` ${round + 1}` : "");
+  });
 }
 
 export interface Match {
@@ -66,6 +94,8 @@ export interface Match {
   bracket?: string | null;
   /** Double elimination: where each team comes from. */
   sources?: (Source | null)[] | null;
+  /** Copa: the group of a group-stage match (0: A). */
+  group_no?: number | null;
 }
 
 /** A team of a double elimination match: the winner ("w") or loser ("l")
@@ -87,7 +117,15 @@ export function shuffle<T>(list: T[]): T[] {
 }
 
 /** Largest number of teams per format. */
-export const MAX_TEAMS = { knockout: 32, round_robin: 8, double_elimination: 16 } as const;
+export const MAX_TEAMS = {
+  knockout: 32,
+  round_robin: 8,
+  double_elimination: 16,
+  cup: 32,
+} as const;
+
+/** Copa: the knockout's first round number (the groups play before it). */
+export const CUP_KO_ROUND = 50;
 
 /** Round numbers of the losers' bracket and the grand finals. */
 export const LOSERS_ROUND = 100;
@@ -243,6 +281,32 @@ export function roundRobin(teams: string[]): [string, string][][] {
   return rounds;
 }
 
+/** Copa groups for [teams] (in draw order): one group below 6 teams,
+ * otherwise as many as fit with at least 3 teams each, a power of two
+ * (so the crossed knockout has no byes). */
+export function cupGroups(teams: string[]): string[][] {
+  let count = 1;
+  if (teams.length >= 6) {
+    while (count * 2 * 3 <= teams.length) count *= 2;
+  }
+  const groups: string[][] = Array.from({ length: count }, () => []);
+  teams.forEach((t, i) => groups[i % count].push(t));
+  return groups;
+}
+
+/** Copa: the knockout's first round from the groups' tables (first and
+ * second of each): 1º A × 2º B, 1º C × 2º D… then 1º B × 2º A, 1º D × 2º C,
+ * so the winners of A and B only meet at the end. A single group: its
+ * first two play the final. */
+export function cupKnockout(tables: string[][]): [string | null, string | null][] {
+  const at = (g: number, place: number) => tables[g]?.[place] ?? null;
+  if (tables.length === 1) return [[at(0, 0), at(0, 1)]];
+  const out: [string | null, string | null][] = [];
+  for (let g = 0; g < tables.length; g += 2) out.push([at(g, 0), at(g + 1, 1)]);
+  for (let g = 0; g < tables.length; g += 2) out.push([at(g + 1, 0), at(g, 1)]);
+  return out;
+}
+
 /** Round robin standings: wins, then tento balance, then tentos made. */
 export function standings(teams: string[], matches: Match[]) {
   const rows = new Map(teams.map((t) => [t, { team: t, played: 0, wins: 0, pf: 0, pa: 0 }]));
@@ -318,6 +382,8 @@ export class Tournaments {
       ? "round_robin"
       : body.format === "double_elimination"
       ? "double_elimination"
+      : body.format === "cup"
+      ? "cup"
       : "knockout";
     const entry = ["pairs", "solo", "both"].includes(body.entry as string)
       ? body.entry as string
@@ -353,6 +419,9 @@ export class Tournaments {
         // Not in a round robin: the table counts wins.
         shutout_ends: body.shutoutEnds === true && format !== "round_robin" &&
           (bestOf > 1 || finalBestOf > 1),
+        bot_level: ["easy", "medium", "hard"].includes(body.botLevel as string)
+          ? body.botLevel as string
+          : null,
       }).select("id, code").single();
       if (error?.code === "23505" && attempt < 5) continue;
       if (error) throw error;
@@ -387,7 +456,7 @@ export class Tournaments {
         .eq("id", team.id).is("player_b", null).select("id");
       if (error) throw error;
       if (!data?.length) throw new Refused("team_full");
-      await this.notify([team.player_a], t, {
+      await this.notify(players([team]), t, {
         title: `Torneio ${t.name}`,
         body: `${this.name} entrou na sua dupla.`,
       });
@@ -500,8 +569,13 @@ export class Tournaments {
     const alone = teams.filter((x) => !x.player_b);
     const drop: string[] = [];
     const merged: Team[] = [];
+    // "Completar com o computador": whoever is left alone gets a computer
+    // partner, and computer pairs fill the tournament up.
+    const level = t.bot_level ?? null;
+    const lonely: Team[] = [];
     if (t.entry === "pairs") {
-      drop.push(...alone.map((x) => x.id));
+      (level ? lonely : []).push(...alone);
+      if (!level) drop.push(...alone.map((x) => x.id));
     } else {
       const order = shuffle(alone);
       for (let i = 0; i + 1 < order.length; i += 2) {
@@ -510,26 +584,75 @@ export class Tournaments {
         merged.push({ ...a, player_b: b.player_a, name_b: b.name_a, solo: true });
         drop.push(b.id);
       }
-      if (order.length % 2) drop.push(order[order.length - 1].id);
+      if (order.length % 2) {
+        const last = order[order.length - 1];
+        if (level) lonely.push(last);
+        else drop.push(last.id);
+      }
     }
-    const final = [...full, ...merged].slice(0, t.max_teams);
-    if (final.length < MIN_TEAMS) throw new Refused("too_few_teams");
+    const people = [...full, ...merged];
+    const withComputer: Team[] = [];
+    const computers: Team[] = [];
+    if (level) {
+      const room = Math.max(0, t.max_teams - people.length);
+      const partners = lonely.slice(0, room);
+      for (const x of lonely.slice(room)) drop.push(x.id);
+      const pairs = Math.max(0, t.max_teams - people.length - partners.length);
+      const names = computerNames(level, partners.length + 2 * pairs);
+      partners.forEach((x, i) =>
+        withComputer.push({ ...x, player_b: null, name_b: names[i], bot_b: true, solo: false })
+      );
+      for (let i = 0; i < pairs; i++) {
+        const [na, nb] = names.slice(partners.length + 2 * i, partners.length + 2 * i + 2);
+        computers.push({
+          id: "",
+          tournament_id: t.id,
+          player_a: null,
+          name_a: na,
+          player_b: null,
+          name_b: nb,
+          solo: false,
+          seed: null,
+          bot_a: true,
+          bot_b: true,
+        });
+      }
+    }
+    let final = [...people, ...withComputer, ...computers].slice(0, t.max_teams);
+    // At least one team of people: the computer alone is no tournament.
+    if (final.length < MIN_TEAMS || !people.length && !withComputer.length) {
+      throw new Refused("too_few_teams");
+    }
     // Claim the start, so a double tap doesn't draw twice.
     const { data: claimed } = await this.db.from("tournaments")
       .update({ status: "running", started_at: new Date().toISOString() })
       .eq("id", t.id).eq("status", "open").select("id");
     if (!claimed?.length) throw new Refused("already_started");
 
-    const leftOut = teams.filter((x) => drop.includes(x.id)).map((x) => x.player_a);
-    for (const extra of [...full, ...merged].slice(t.max_teams)) {
+    const leftOut = teams.filter((x) => drop.includes(x.id)).map((x) => x.player_a!);
+    for (const extra of people.slice(t.max_teams)) {
       drop.push(extra.id);
-      leftOut.push(extra.player_a, extra.player_b!);
+      leftOut.push(extra.player_a!, extra.player_b!);
     }
     for (const m of merged) {
       await this.db.from("tournament_teams").update({
         player_b: m.player_b,
         name_b: m.name_b,
       }).eq("id", m.id);
+    }
+    for (const m of withComputer) {
+      await this.db.from("tournament_teams").update({
+        name_b: m.name_b,
+        bot_b: true,
+        solo: false,
+      }).eq("id", m.id);
+    }
+    if (computers.length) {
+      const { data: added, error: addError } = await this.db.from("tournament_teams")
+        .insert(computers.map(({ id: _id, ...x }) => x)).select();
+      if (addError) throw addError;
+      ((added ?? []) as Team[]).forEach((x, i) => (computers[i] = x));
+      final = [...people, ...withComputer, ...computers].slice(0, t.max_teams);
     }
     if (drop.length) await this.db.from("tournament_teams").delete().in("id", drop);
     const order = shuffle(final);
@@ -567,6 +690,27 @@ export class Tournaments {
           deadline: s.round === 1 && s.team_b ? this.deadline(t, now, 1) : null,
         });
       }
+    } else if (t.format === "cup") {
+      // Every group's rounds together: slots count across the groups.
+      const slots = new Map<number, number>();
+      cupGroups(ids).forEach((group, g) =>
+        roundRobin(group).forEach((round, r) =>
+          round.forEach(([a, b]) => {
+            const slot = slots.get(r + 1) ?? 0;
+            slots.set(r + 1, slot + 1);
+            rows.push({
+              best_of: t.best_of,
+              tournament_id: t.id,
+              round: r + 1,
+              slot,
+              group_no: g,
+              team_a: a,
+              team_b: b,
+              deadline: this.deadline(t, now, r + 1),
+            });
+          })
+        )
+      );
     } else {
       roundRobin(ids).forEach((round, r) =>
         round.forEach(([a, b], slot) =>
@@ -591,9 +735,10 @@ export class Tournaments {
         body: "O torneio começou, mas você ficou sem dupla desta vez.",
       });
     }
-    // A round robin plays round by round (see advance).
+    // A round robin (and a copa's groups) plays round by round (see advance).
+    const byRound = t.format === "round_robin" || t.format === "cup";
     for (const m of (created ?? []) as Match[]) {
-      if (m.team_b && (t.format !== "round_robin" || m.round === 1)) {
+      if (m.team_b && (!byRound || m.round === 1)) {
         await this.open(t, m, teams);
       }
     }
@@ -605,7 +750,7 @@ export class Tournaments {
    * slow games, whose moves have their own deadline. */
   private deadline(t: Tourney, from: number, round: number): string | null {
     if (slowDays(t.rules)) return null;
-    const rounds = t.format === "round_robin" ? round : 1;
+    const rounds = t.format === "round_robin" || t.format === "cup" ? round : 1;
     return new Date(from + rounds * t.round_days * DAY_MS).toISOString();
   }
 
@@ -613,29 +758,42 @@ export class Tournaments {
   private async open(t: Tourney, m: Match, teams: Team[]) {
     const a = teams.find((x) => x.id === m.team_a);
     const b = teams.find((x) => x.id === m.team_b);
-    if (!a || !b || !a.player_b || !b.player_b) return;
+    if (!a || !b || !complete(a) || !complete(b)) return;
+    const seated = [
+      { user_id: a.player_a, name: a.name_a },
+      { user_id: b.player_a, name: b.name_a },
+      { user_id: a.player_b, name: a.name_b },
+      { user_id: b.player_b, name: b.name_b },
+    ].map((s, seat) => ({ ...s, seat }));
+    const humans = seated.filter((s) => s.user_id) as
+      { seat: number; user_id: string; name: string }[];
+    // Two computer pairs: the match is played right away, on the server.
+    if (!humans.length) {
+      await this.playComputers(t, m);
+      const { data: fresh } = await this.db.from("tournament_matches").select()
+        .eq("id", m.id).maybeSingle();
+      if (fresh) Object.assign(m, fresh);
+      // A repescagem's caller goes on resolving with this match decided.
+      if (t.format !== "double_elimination") await this.advance(await this.get(t.id));
+      return;
+    }
     const slow = slowDays(t.rules) > 0;
-    const host = new Game(this.db, a.player_a, false, a.name_a);
+    const host = new Game(this.db, humans[0].user_id, false, humans[0].name);
     const { roomId, code } = await host.createForTournament({
       // "serie": games in the match, so the app knows when it's over.
       rules: { ...t.rules, serie: m.best_of || 1, torneio: t.id },
       groupId: t.group_id,
       matchId: m.id,
-      seats: slow
-        ? [
-          { user_id: a.player_a, name: a.name_a },
-          { user_id: b.player_a, name: b.name_a },
-          { user_id: a.player_b, name: a.name_b },
-          { user_id: b.player_b, name: b.name_b },
-        ]
-        : [],
+      seats: slow ? humans : [],
+      botLevel: t.bot_level,
+      computerSeats: seated.filter((s) => !s.user_id).map((s) => s.seat),
     });
     await this.db.from("tournament_matches").update({
       room_id: roomId,
       room_code: code,
       updated_at: new Date().toISOString(),
     }).eq("id", m.id);
-    const who = [a.player_a, a.player_b, b.player_a, b.player_b];
+    const who = humans.map((s) => s.user_id);
     const vs = `${a.name_a} e ${a.name_b} × ${b.name_a} e ${b.name_b}`;
     if (slow) {
       await host.start({ roomId });
@@ -654,11 +812,24 @@ export class Tournaments {
     }
   }
 
+  /** A match between two computer pairs: every game of the series is
+   * played on the spot, then the tournament goes on. */
+  private async playComputers(t: Tourney, m: Match) {
+    for (let game = 0; game < 9; game++) {
+      const scores = playComputerGame(t.rules, t.bot_level ?? "medium");
+      if (!(await this.matchFinished(m.id, scores, false))) return;
+    }
+  }
+
   // ---------------------------------------------------------- results --
 
   /** A game of a match ended (from game.ts). Returns true when the series
    * goes on (another game in the same room). */
-  async matchFinished(matchId: string, scores: [number, number]): Promise<boolean> {
+  async matchFinished(
+    matchId: string,
+    scores: [number, number],
+    advance = true,
+  ): Promise<boolean> {
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data } = await this.db.from("tournament_matches").select()
         .eq("id", matchId).maybeSingle();
@@ -670,6 +841,7 @@ export class Tournaments {
       // "12 × 0 elimina": a shutout ends a series at once.
       const t = await this.get(m.tournament_id);
       const shutout = !!t.shutout_ends && (m.best_of || 1) > 1 &&
+        m.group_no == null &&
         (scores[0] === 0 || scores[1] === 0) && scores[0] !== scores[1];
       const over = shutout || gamesA >= need || gamesB >= need;
       const winnerA = shutout ? scores[0] > scores[1] : gamesA > gamesB;
@@ -689,7 +861,7 @@ export class Tournaments {
       const { data: both } = await this.db.from("tournament_teams").select()
         .in("id", [m.team_a, m.team_b].filter(Boolean));
       await this.unlock(players((both ?? []) as Team[]), ["tour_first"]);
-      if (over) await this.advance(await this.get(m.tournament_id));
+      if (over && advance) await this.advance(await this.get(m.tournament_id));
       return !over;
     }
     return false;
@@ -787,27 +959,104 @@ export class Tournaments {
       await this.resolveDouble(t, matches, teams);
       return;
     }
-    const last = Math.max(...matches.map((m) => m.round));
-    const round = matches.filter((m) => m.round === last);
-    if (round.length === 1) {
-      if (round[0].status === "done") await this.finish(t, round[0].winner, teams);
+    if (t.format === "cup") {
+      await this.advanceCup(t, matches, teams);
       return;
     }
-    for (let slot = 0; slot < round.length; slot += 2) {
-      const [x, y] = [round[slot], round[slot + 1]];
-      if (!x || !y || x.status !== "done" || y.status !== "done") continue;
+    await this.advanceKnockout(t, matches, teams);
+  }
+
+  /** The next round of a knockout (or of a copa's knockout: [matches] are
+   * only its own), or the end of the tournament after the final. */
+  private async advanceKnockout(t: Tourney, matches: Match[], teams: Team[]) {
+    // Each round has half the matches of the one before; a round fills in
+    // pair by pair, as soon as both matches feeding a slot are over (the
+    // last one standing in a round is not the final unless the round is).
+    const first = Math.min(...matches.map((m) => m.round));
+    const size = matches.filter((m) => m.round === first).length;
+    for (let r = first, expected = size; expected >= 1; r++, expected /= 2) {
+      const at = (slot: number) => matches.find((m) => m.round === r && m.slot === slot);
+      if (expected === 1) {
+        const final = at(0);
+        if (final?.status === "done") await this.finish(t, final.winner, teams);
+        return;
+      }
+      for (let slot = 0; slot < expected; slot += 2) {
+        const [x, y] = [at(slot), at(slot + 1)];
+        if (!x || !y || x.status !== "done" || y.status !== "done") continue;
+        if (matches.some((m) => m.round === r + 1 && m.slot === slot / 2)) continue;
+        const { data, error } = await this.db.from("tournament_matches").insert({
+          best_of: expected === 2 ? t.final_best_of : t.best_of,
+          tournament_id: t.id,
+          round: r + 1,
+          slot: slot / 2,
+          team_a: x.winner,
+          team_b: y.winner,
+          deadline: this.deadline(t, Date.now(), 1),
+        }).select().maybeSingle();
+        if (error?.code === "23505") continue; // Opened by someone else.
+        if (error) throw error;
+        matches.push(data as Match);
+        await this.open(t, data as Match, teams);
+      }
+    }
+  }
+
+  /** Copa: the groups round by round; when they are all over, the crossed
+   * knockout of the first two of each group. */
+  private async advanceCup(t: Tourney, matches: Match[], teams: Team[]) {
+    const groups = matches.filter((m) => m.round < CUP_KO_ROUND);
+    const ko = matches.filter((m) => m.round >= CUP_KO_ROUND);
+    if (groups.some((m) => m.status !== "done")) {
+      const round = Math.min(
+        ...groups.filter((m) => m.status !== "done").map((m) => m.round),
+      );
+      if (groups.some((m) => m.round < round && m.status !== "done")) return;
+      for (const m of groups) {
+        if (m.round !== round || m.room_id || m.status === "done" || !m.team_b) continue;
+        const { data: claimed } = await this.db.from("tournament_matches")
+          .update({ room_code: "" }).eq("id", m.id).is("room_code", null)
+          .select("id");
+        if (claimed?.length) await this.open(t, m, teams);
+      }
+      return;
+    }
+    if (ko.length) {
+      await this.advanceKnockout(t, ko, teams);
+      return;
+    }
+    const count = Math.max(...groups.map((m) => m.group_no ?? 0)) + 1;
+    const tables = Array.from({ length: count }, (_, g) => {
+      const games = groups.filter((m) => (m.group_no ?? 0) === g);
+      const ids = [...new Set(games.flatMap((m) => [m.team_a, m.team_b]))]
+        .filter((x): x is string => !!x);
+      return standings(ids, games).map((r) => r.team);
+    });
+    const pairs = cupKnockout(tables);
+    for (const [slot, [a, b]] of pairs.entries()) {
+      const bye = !a || !b;
       const { data, error } = await this.db.from("tournament_matches").insert({
-        best_of: round.length === 2 ? t.final_best_of : t.best_of,
+        best_of: pairs.length === 1 ? t.final_best_of : t.best_of,
         tournament_id: t.id,
-        round: last + 1,
-        slot: slot / 2,
-        team_a: x.winner,
-        team_b: y.winner,
-        deadline: this.deadline(t, Date.now(), 1),
+        round: CUP_KO_ROUND,
+        slot,
+        team_a: a ?? b,
+        team_b: bye ? null : b,
+        status: bye ? "done" : "pending",
+        winner: bye ? (a ?? b) : null,
+        deadline: bye ? null : this.deadline(t, Date.now(), 1),
       }).select().maybeSingle();
-      if (error?.code === "23505") continue; // Opened by someone else.
+      if (error?.code === "23505") return; // Drawn by someone else.
       if (error) throw error;
-      await this.open(t, data as Match, teams);
+      if (!bye) await this.open(t, data as Match, teams);
+    }
+    // Byes only (a group without a second): the next round.
+    if (pairs.every(([a, b]) => !a || !b)) {
+      await this.advanceKnockout(
+        t,
+        (await this.matches(t.id)).filter((m) => m.round >= CUP_KO_ROUND),
+        teams,
+      );
     }
   }
 
@@ -886,7 +1135,7 @@ export class Tournaments {
     }).eq("id", t.id).eq("status", "running").select("id");
     if (!data?.length) return;
     const team = teams.find((x) => x.id === champion);
-    const winners = team ? [team.player_a, team.player_b!] : [];
+    const winners = team ? players([team]) : [];
     if (team) await this.championFeats(t, team);
     await this.notify(players(teams).filter((id) => !winners.includes(id)), t, {
       title: `Torneio ${t.name}`,
@@ -936,6 +1185,9 @@ export class Tournaments {
     if (t.format === "round_robin") {
       ids.push("tour_round_robin");
       if (!lost.length && !gamesLost) ids.push("tour_unbeaten");
+    } else if (t.format === "cup") {
+      ids.push("tour_cup");
+      if (t.final_best_of === 5) ids.push("tour_bo5_final");
     } else {
       ids.push("tour_knockout");
       if (t.final_best_of === 5) ids.push("tour_bo5_final");
@@ -947,7 +1199,7 @@ export class Tournaments {
     }
     // A pair drawn by the app (people who signed up alone).
     if (team.solo) ids.push("tour_random_partner");
-    const people = [team.player_a, team.player_b!];
+    const people = players([team]);
     await this.unlock(people, ids);
     for (const u of people) {
       if ((await this.titles(u)) >= 3) await this.unlock([u], ["tour_champion_3"]);
@@ -1000,8 +1252,12 @@ export class Tournaments {
     const teams = await this.teams(t.id);
     const a = teams.find((x) => x.id === m.team_a);
     const b = teams.find((x) => x.id === m.team_b);
+    // The computer is always there.
     const count = (x?: Team) =>
-      x ? [x.player_a, x.player_b].filter((p) => p && m.present.includes(p)).length : 0;
+      x
+        ? [x.player_a, x.player_b].filter((p) => p && m.present.includes(p)).length +
+          (x.bot_a ? 1 : 0) + (x.bot_b ? 1 : 0)
+        : 0;
     const [ca, cb] = [count(a), count(b)];
     // Ahead in the series wins; otherwise whoever showed up.
     let winner: string | null = m.games_a !== m.games_b
@@ -1011,7 +1267,8 @@ export class Tournaments {
       : cb > ca
       ? m.team_b
       : null;
-    if (!winner && t.format !== "round_robin") {
+    // A table (round robin, copa groups): both lose; a knockout: a draw.
+    if (!winner && t.format !== "round_robin" && m.group_no == null) {
       winner = randomInt(2) ? m.team_a : m.team_b;
     }
     const { data: done } = await this.db.from("tournament_matches").update({
@@ -1027,7 +1284,7 @@ export class Tournaments {
     }
     const team = teams.find((x) => x.id === winner);
     await this.notify(
-      [a, b].flatMap((x) => x ? [x.player_a, x.player_b!] : []),
+      players([a, b].filter((x): x is Team => !!x)),
       t,
       {
         title: `Torneio ${t.name}`,
@@ -1054,8 +1311,10 @@ export class Tournaments {
   }
 }
 
+/** The people of [teams] (not the computer). */
 function players(teams: Team[]): string[] {
-  return teams.flatMap((x) => x.player_b ? [x.player_a, x.player_b] : [x.player_a]);
+  return teams.flatMap((x) => [x.player_a, x.player_b])
+    .filter((p): p is string => !!p);
 }
 
 /** "15/11 às 20h" in Brasília time. */

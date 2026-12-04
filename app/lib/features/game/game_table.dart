@@ -32,7 +32,12 @@ class GameTableModel {
     this.coachSummary,
     this.spectator = false,
     this.personas = false,
+    this.winsLabel = 'Placar da noite',
   });
+
+  /// What [wins] counts: games of the sitting, or of a tournament series.
+  /// Null: no score line (a single tournament game).
+  final String? winsLabel;
 
   final TableView view;
 
@@ -79,6 +84,7 @@ class GameTableModel {
     coachSummary: coachSummary,
     spectator: spectator,
     personas: personas,
+    winsLabel: winsLabel,
   );
 }
 
@@ -543,7 +549,7 @@ class _GameTableState extends State<GameTable> {
                       : shutout
                       ? (won ? '\nDoze a zero! Pra baixo da mesa!' : '\nDoze a zero… pra baixo da mesa!')
                       : ''}'
-                  '\nPlacar da noite: ${m.wins[side]} × ${m.wins[side.other]}',
+                  '${m.winsLabel == null ? '' : '\n${m.winsLabel}: ${m.wins[side]} × ${m.wins[side.other]}'}',
                   textAlign: TextAlign.center,
                 ),
                 if (m.coachSummary != null) ...[

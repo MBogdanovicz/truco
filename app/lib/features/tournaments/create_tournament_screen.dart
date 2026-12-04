@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/game_prefs.dart';
 import '../../data/groups_repository.dart';
 import '../../data/tournaments.dart';
+import '../../domain/game/ai.dart';
 import '../../domain/game/rules.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../game/rule_options.dart';
@@ -29,6 +30,10 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
   int _finalBestOf = 1;
   bool _shutoutEnds = false;
 
+  /// "Completar com o computador" and its level.
+  bool _computer = false;
+  AiLevel _botLevel = AiLevel.medium;
+
   /// "12 × 0 elimina" only in a bracket: in a round robin the table counts
   /// wins, and a series cut short would cost the team that won it.
   bool get _hasSeries =>
@@ -44,6 +49,7 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
   static const _koSizes = [4, 8, 16, 32];
   static const _rrSizes = [3, 4, 5, 6, 8];
   static const _deSizes = [4, 8, 16];
+  static const _cupSizes = [4, 6, 8, 12, 16, 32];
   static const _roundDayOptions = [1, 2, 3, 7];
 
   @override
@@ -73,6 +79,7 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
             bestOf: _bestOf,
             finalBestOf: _format.hasFinal ? _finalBestOf : _bestOf,
             shutoutEnds: _hasSeries && _shutoutEnds,
+            botLevel: _computer ? _botLevel : null,
           );
       ref.invalidate(tournamentsProvider);
       if (mounted) context.go('/torneios/$id');
@@ -98,6 +105,7 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
       TournamentFormat.knockout => _koSizes,
       TournamentFormat.doubleElimination => _deSizes,
       TournamentFormat.roundRobin => _rrSizes,
+      TournamentFormat.cup => _cupSizes,
     };
     if (!sizes.contains(_maxTeams)) _maxTeams = sizes[1];
     const series = {1: 'Única', 3: 'Melhor de 3', 5: 'Melhor de 5'};
@@ -149,24 +157,31 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
                     'com a segunda derrota. Na final, o campeão da chave '
                     'principal enfrenta o da repescagem; se o da repescagem '
                     'ganhar, tem a finalíssima.'
+              : _format == TournamentFormat.cup
+              ? 'Fase de grupos sorteados: todos contra todos dentro do grupo '
+                    '(vitórias, saldo de tentos, tentos feitos). Os dois '
+                    'primeiros de cada grupo vão para o mata-mata cruzado: 1º '
+                    'do A contra 2º do B. Com menos de 6 duplas, grupo único e '
+                    'os dois primeiros fazem a final.'
               : 'Todas as duplas se enfrentam uma vez. Vale o número de '
                     'vitórias, depois o saldo de tentos e depois os tentos '
                     'feitos.',
           children: [
             _pad(
               AppSegmented<TournamentFormat>(
-                segments: {
-                  TournamentFormat.knockout: TournamentFormat.knockout.label,
-                  TournamentFormat.roundRobin:
-                      TournamentFormat.roundRobin.label,
+                segments: const {
+                  TournamentFormat.knockout: 'Mata-mata',
+                  TournamentFormat.cup: 'Copa',
+                  TournamentFormat.roundRobin: 'Pontos corridos',
                 },
-                value: _format == TournamentFormat.roundRobin
-                    ? TournamentFormat.roundRobin
-                    : TournamentFormat.knockout,
+                value: _format == TournamentFormat.doubleElimination
+                    ? TournamentFormat.knockout
+                    : _format,
                 onChanged: (v) => setState(() => _format = v),
               ),
             ),
-            if (_format != TournamentFormat.roundRobin)
+            if (_format == TournamentFormat.knockout ||
+                _format == TournamentFormat.doubleElimination)
               AppTile(
                 title: 'Repescagem',
                 subtitle: 'Quem perde uma vez ainda tem chance.',
@@ -241,6 +256,33 @@ class _CreateTournamentState extends ConsumerState<CreateTournamentScreen> {
                 onChanged: (v) => setState(() => _entry = v),
               ),
             ),
+          ],
+        ),
+        AppSection(
+          header: 'Computador',
+          footer: _computer
+              ? 'Quando o torneio começar, quem estiver sem dupla ganha um '
+                    'parceiro do computador, e duplas do computador completam '
+                    'as vagas até o máximo de duplas. Jogo só entre '
+                    'computadores é decidido na hora; nos outros, o computador '
+                    'joga no lugar dele. Esses jogos não contam para o ranking.'
+              : 'Só pessoas: quem estiver sem parceiro no começo fica de fora.',
+          children: [
+            AppTile(
+              title: 'Completar com o computador',
+              trailing: AppSwitch(
+                value: _computer,
+                onChanged: (v) => setState(() => _computer = v),
+              ),
+            ),
+            if (_computer)
+              _pad(
+                AppSegmented<AiLevel>(
+                  segments: {for (final l in AiLevel.values) l: l.label},
+                  value: _botLevel,
+                  onChanged: (v) => setState(() => _botLevel = v),
+                ),
+              ),
           ],
         ),
         AppSection(

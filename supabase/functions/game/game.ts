@@ -106,6 +106,21 @@ function runEngine(input: Json): EngineOut {
   return JSON.parse(engine(JSON.stringify(input)));
 }
 
+/** A whole game with the computer in every seat (tournament matches
+ * between two computer pairs): the final score, team A first. */
+export function playComputerGame(rules: Json, level: string): [number, number] {
+  const lvl = LEVELS.has(level) ? level : "medium";
+  const out = runEngine({
+    rules,
+    seed: randomInt(2 ** 31),
+    firstDealer: randomInt(4),
+    bots: [lvl, lvl, lvl, lvl],
+    log: [],
+  });
+  if (out.phase !== "gameOver") throw new Error(`computer game: ${out.error ?? out.phase}`);
+  return out.scores;
+}
+
 export class Refused extends Error {}
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -226,14 +241,27 @@ export class Game {
     rules: Json;
     groupId: string | null;
     matchId: string;
-    seats: { user_id: string; name: string }[];
+    /** Slow games: the people, by seat (the computer takes the rest). */
+    seats: { seat: number; user_id: string; name: string }[];
+    /** The computer's level in the empty seats. */
+    botLevel?: string | null;
+    /** Seats the computer plays (a computer partner or pair), shown in
+     * the lobby; the game itself puts it in every empty seat. */
+    computerSeats?: number[];
   }) {
     for (let attempt = 0; ; attempt++) {
       const { data, error } = await this.db.from("game_rooms").insert({
         code: newCode(),
         host_id: this.userId,
         rules: opts.rules,
-        bot_level: "medium",
+        bot_level: LEVELS.has(opts.botLevel ?? "") ? opts.botLevel : "medium",
+        ...(opts.computerSeats?.length
+          ? {
+            bots: [0, 1, 2, 3].map((i) =>
+              opts.computerSeats!.includes(i) ? opts.botLevel : null
+            ),
+          }
+          : {}),
         mode: "ranked",
         group_id: opts.groupId,
         tournament_match_id: opts.matchId,
@@ -242,9 +270,9 @@ export class Game {
       if (error) throw error;
       if (opts.seats.length) {
         const { error: seatError } = await this.db.from("game_seats").insert(
-          opts.seats.map((s, seat) => ({
+          opts.seats.map((s) => ({
             room_id: data.id,
-            seat,
+            seat: s.seat,
             user_id: s.user_id,
             name: s.name,
             is_guest: false,
@@ -268,6 +296,19 @@ export class Game {
     const b = teams?.find((t) => t.id === m.team_b);
     const order = [a?.player_a, b?.player_a, a?.player_b, b?.player_b];
     return order.indexOf(this.userId);
+  }
+
+  /** People (not the computer) who play the match of a tournament room. */
+  private async tournamentPeople(room: Room): Promise<number> {
+    const { data: m } = await this.db.from("tournament_matches")
+      .select("team_a, team_b").eq("id", room.tournament_match_id!).maybeSingle();
+    if (!m) return 4;
+    const { data: teams } = await this.db.from("tournament_teams")
+      .select("player_a, player_b").in("id", [m.team_a, m.team_b]);
+    return (teams ?? []).reduce(
+      (n, t) => n + (t.player_a ? 1 : 0) + (t.player_b ? 1 : 0),
+      0,
+    );
   }
 
   private async seat(roomId: string, seat: number) {
@@ -321,9 +362,10 @@ export class Game {
     await this.seat(room.id, seat);
     await this.touch(room.id);
     // Everyone is here: the (live) match starts. Counted again after
-    // sitting, since the 4 often arrive at the same moment.
+    // sitting, since the 4 often arrive at the same moment. The computer
+    // plays the seats of a computer partner or pair.
     const now = await this.seats(room.id);
-    if (room.status === "lobby" && now.length === 4) {
+    if (room.status === "lobby" && now.length >= await this.tournamentPeople(room)) {
       try {
         await this.start({ roomId: room.id }, true);
       } catch (e) {
@@ -400,7 +442,9 @@ export class Game {
     if (room.tournament_match_id) {
       const seated = await this.seats(room.id);
       if (!internal) this.mySeat(seated);
-      if (seated.length < 4) throw new Refused("match_needs_four");
+      if (seated.length < await this.tournamentPeople(room)) {
+        throw new Refused("match_needs_four");
+      }
       const tournaments = new Tournaments(this.db, this.userId, false, this.name);
       if (!(await tournaments.seriesOpen(room.tournament_match_id))) {
         throw new Refused("match_over");
@@ -410,7 +454,11 @@ export class Game {
       // Standing up (see stand): sit down first.
       if (!internal) this.mySeat(await this.seats(room.id));
     }
-    if (slowDays(room.rules) && (await this.seats(room.id)).length < 4) {
+    if (
+      slowDays(room.rules) &&
+      (await this.seats(room.id)).length <
+        (room.tournament_match_id ? await this.tournamentPeople(room) : 4)
+    ) {
       throw new Refused("slow_needs_four");
     }
     // Claim the start, so a double tap doesn't deal twice.
