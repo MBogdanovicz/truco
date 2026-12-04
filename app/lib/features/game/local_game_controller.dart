@@ -439,10 +439,12 @@ class LocalGameController extends Notifier<GameTableModel?> {
   bool get waitingForHuman => state?.canAct ?? false;
 
   void _play(Frames frames) {
-    final mine = frames[humanSeat] ?? const [];
-    if (mine.isNotEmpty) _player.enqueue(mine);
+    // Saved and counted before any frame shows: the end-of-game panel
+    // reads the series with this game in it.
     _record();
     _recordTournamentGame();
+    final mine = frames[humanSeat] ?? const [];
+    if (mine.isNotEmpty) _player.enqueue(mine);
   }
 
   /// In a tournament series: its games won by each side (the person is
@@ -457,6 +459,14 @@ class LocalGameController extends Notifier<GameTableModel?> {
       Team.a: mineA ? m.winsA : m.winsB,
       Team.b: mineA ? m.winsB : m.winsA,
     };
+  }
+
+  /// Games in the tournament series (1: a single game).
+  int get _seriesBestOf {
+    final match = _setup?.aiTournamentMatch;
+    final t = ref.read(aiTournamentProvider);
+    if (match == null || t == null || match >= t.matches.length) return 1;
+    return t.matches[match].bestOf;
   }
 
   /// The game of a tournament series that this one is, already counted.
@@ -521,7 +531,11 @@ class LocalGameController extends Notifier<GameTableModel?> {
       view: view,
       names: _names,
       wins: _wins,
-      winsLabel: inAiTournament ? 'Série' : 'Placar da noite',
+      winsLabel: !inAiTournament
+          ? 'Placar da noite'
+          : _seriesBestOf > 1
+          ? 'Série'
+          : null,
       personas: true,
       busy: busy,
       tip: _tip,
