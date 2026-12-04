@@ -268,6 +268,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
     _hint = null;
     _hintKey = null;
     _report = CoachReport();
+    _tournamentCounted = false;
     _saved = SavedGame(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       at: DateTime.now(),
@@ -441,6 +442,29 @@ class LocalGameController extends Notifier<GameTableModel?> {
     final mine = frames[humanSeat] ?? const [];
     if (mine.isNotEmpty) _player.enqueue(mine);
     _record();
+    _recordTournamentGame();
+  }
+
+  /// The game of a tournament series that this one is, already counted.
+  bool _tournamentCounted = false;
+
+  /// Counts the result in the tournament against the computer as soon as
+  /// the game is decided, not when its last frame shows: leaving the table
+  /// during the last animation must not lose it.
+  void _recordTournamentGame() {
+    final s = _session, match = _setup?.aiTournamentMatch;
+    if (s == null || match == null || _tournamentCounted) return;
+    if (s.game.phase != GamePhase.gameOver) return;
+    _tournamentCounted = true;
+    final us = teamOfSeat(humanSeat);
+    ref
+        .read(aiTournamentProvider.notifier)
+        .recordMine(
+          match,
+          s.game.scores[us] ?? 0,
+          s.game.scores[us.other] ?? 0,
+          gameId: _saved?.id,
+        );
   }
 
   void _show(TableView view, {bool busy = false}) {
@@ -458,19 +482,6 @@ class LocalGameController extends Notifier<GameTableModel?> {
                 '${exam.lower}.';
       if (exam != null && view.winner == teamOfSeat(humanSeat)) {
         ref.read(trainingExamsProvider.notifier).pass(exam);
-      }
-      final match = _setup?.aiTournamentMatch;
-      if (match != null) {
-        _record();
-        final us = teamOfSeat(humanSeat);
-        ref
-            .read(aiTournamentProvider.notifier)
-            .recordMine(
-              match,
-              view.scores[us] ?? 0,
-              view.scores[us.other] ?? 0,
-              gameId: _saved?.id,
-            );
       }
     } else if (view.phase != GamePhase.gameOver) {
       _examResult = null;

@@ -386,7 +386,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
                 '${t.matches[mine].games.isEmpty ? 'Jogar' : 'Próximo jogo'}: '
                 '${_teamName(t, 0)} contra '
                 '${_teamName(t, t.matches[mine].a == 0 ? t.matches[mine].b : t.matches[mine].a)}'
-                '${t.matches[mine].bestOf > 1 ? ' (${aiBestOfLabel(t.matches[mine].bestOf).toLowerCase()}, ${t.matches[mine].scoreLine.isEmpty ? '0 × 0' : t.matches[mine].scoreLine.split(' (').first})' : ''}',
+                '${t.matches[mine].bestOf > 1 ? ' (${aiBestOfLabel(t.matches[mine].bestOf).toLowerCase()}, vocês ${t.matches[mine].a == 0 ? t.matches[mine].winsA : t.matches[mine].winsB} × ${t.matches[mine].a == 0 ? t.matches[mine].winsB : t.matches[mine].winsA})' : ''}',
             onPressed: () => _playMine(t, mine),
           ),
         ),
