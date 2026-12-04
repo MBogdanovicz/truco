@@ -122,7 +122,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
 
   void start(LocalGameSetup setup) {
     _setup = setup;
-    _wins = const {Team.a: 0, Team.b: 0};
+    _wins = _seriesWins() ?? const {Team.a: 0, Team.b: 0};
     // Who sits at the table: chosen (a tournament match) or drawn from the
     // players of each level, and the same ones for the rematches.
     final people =
@@ -445,6 +445,20 @@ class LocalGameController extends Notifier<GameTableModel?> {
     _recordTournamentGame();
   }
 
+  /// In a tournament series: its games won by each side (the person is
+  /// team a), so the end of the game shows the series, not the sitting.
+  Map<Team, int>? _seriesWins() {
+    final match = _setup?.aiTournamentMatch;
+    final t = ref.read(aiTournamentProvider);
+    if (match == null || t == null || match >= t.matches.length) return null;
+    final m = t.matches[match];
+    final mineA = m.a == 0;
+    return {
+      Team.a: mineA ? m.winsA : m.winsB,
+      Team.b: mineA ? m.winsB : m.winsA,
+    };
+  }
+
   /// The game of a tournament series that this one is, already counted.
   bool _tournamentCounted = false;
 
@@ -472,7 +486,8 @@ class LocalGameController extends Notifier<GameTableModel?> {
     if (view.phase == GamePhase.gameOver &&
         before != GamePhase.gameOver &&
         view.winner != null) {
-      _wins = {..._wins, view.winner!: _wins[view.winner!]! + 1};
+      _wins =
+          _seriesWins() ?? {..._wins, view.winner!: _wins[view.winner!]! + 1};
       final exam = _setup?.exam;
       _examResult = exam == null
           ? null
@@ -506,6 +521,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
       view: view,
       names: _names,
       wins: _wins,
+      winsLabel: inAiTournament ? 'Série' : 'Placar da noite',
       personas: true,
       busy: busy,
       tip: _tip,
