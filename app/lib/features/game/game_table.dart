@@ -304,8 +304,10 @@ class _GameTableState extends State<GameTable> {
                       view: v,
                       series: m.barLabel == null
                           ? null
-                          : '${m.barLabel}  ${m.wins[v.team]} × '
-                                '${m.wins[v.team.other]}',
+                          : (
+                              m.barLabel == 'Série' ? 'Série' : 'Partidas',
+                              '${m.wins[v.team]} × ${m.wins[v.team.other]}',
+                            ),
                       onBack: a.onLeave,
                       onShowCode: a.onShowCode,
                       onInfo: a.onInfo,
@@ -914,8 +916,9 @@ class _TopBar extends StatelessWidget {
   final TableView view;
   final VoidCallback onBack;
 
-  /// Games won so far in the series (or the sitting), e.g. "Série  1 × 0".
-  final String? series;
+  /// Games won so far in the series (or the sitting): a label ("Série",
+  /// "Partidas") and the score, e.g. "1 × 0", ours first.
+  final (String, String)? series;
   final VoidCallback? onShowCode;
   final VoidCallback? onInfo;
   final VoidCallback? onMark;
@@ -935,38 +938,19 @@ class _TopBar extends StatelessWidget {
           Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Column(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _ScorePill(
-                        'Nós',
-                        view.scoreOf(view.team),
-                        AppColors.teamA,
-                      ),
-                      const SizedBox(width: 8),
-                      _ScorePill(
-                        'Eles',
-                        view.scoreOf(view.team.other),
-                        AppColors.teamB,
-                      ),
-                    ],
+                  _ScorePill('Nós', view.scoreOf(view.team), AppColors.teamA),
+                  if (series case (final label, final score))
+                    _SeriesChip(label: label, score: score)
+                  else
+                    const SizedBox(width: 8),
+                  _ScorePill(
+                    'Eles',
+                    view.scoreOf(view.team.other),
+                    AppColors.teamB,
                   ),
-                  if (series != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        series!,
-                        key: const ValueKey('series-score'),
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -998,6 +982,53 @@ class _TopBar extends StatelessWidget {
             onPressed: () => context.push('/jogo/regras', extra: view.rules),
             icon: const Icon(Icons.help_outline, color: Colors.white),
             tooltip: 'Regras',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Games won in the series (or the sitting), between the two scores:
+/// "Série" over "1 × 0".
+class _SeriesChip extends StatelessWidget {
+  const _SeriesChip({required this.label, required this.score});
+
+  final String label;
+  final String score;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('series-score'),
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.black26,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label.toUpperCase(),
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              height: 1.2,
+            ),
+          ),
+          Text(
+            score,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              height: 1.15,
+            ),
           ),
         ],
       ),
