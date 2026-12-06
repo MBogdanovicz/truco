@@ -23,6 +23,8 @@
 //         forfeit?: "a"|"b"                // the team that gave up
 //         reveal?: true                    // waiting a moment for people
 //                                          // to show their cards
+//         opine?: true                     // a computer waits for its
+//                                          // partner's opinion on a raise
 //         draw?: true                      // waiting for people to draw a
 //                                          // card for the first dealer
 //         error?}
@@ -92,6 +94,7 @@ String run(String input) {
     'dealer': g.dealer,
     'waitingFor': ?session.waitingFor,
     if (session.revealing) 'reveal': true,
+    if (session.opining) 'opine': true,
     if (session.drawing) 'draw': true,
     'hands': [
       for (final e in g.events.whereType<HandEnded>())

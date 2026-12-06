@@ -69,11 +69,24 @@ class TrucoBot {
   final BotStyle style;
 
   String? _partnerSignal;
+  String? _partnerAdvice;
+  bool _adviceFromPerson = false;
 
   /// [partnerSignal]: what the partner signalled this round ("call": they
   /// close it, play low; "help": play strong).
-  GameAction decide(PlayerView v, {String? partnerSignal}) {
+  ///
+  /// [partnerAdvice]: answering a raise, what the partner said they'd do
+  /// ("accept", "fold" or "raise"); [adviceFromPerson] when a person said
+  /// it (weighed a bit more: they may know things the computer doesn't).
+  GameAction decide(
+    PlayerView v, {
+    String? partnerSignal,
+    String? partnerAdvice,
+    bool adviceFromPerson = false,
+  }) {
     _partnerSignal = partnerSignal;
+    _partnerAdvice = partnerAdvice;
+    _adviceFromPerson = adviceFromPerson;
     final legal = v.legalActions;
     if (legal.isEmpty) throw StateError('no legal action for ${v.seat}');
     if (v.iron) {
@@ -124,6 +137,15 @@ class TrucoBot {
       final sure = _sureOutcome(v);
       if (sure == false) return Fold(v.seat);
       if (sure == true) return Accept(v.seat);
+      // A beginner mostly does what the partner says.
+      final advice = _partnerAdvice;
+      if (advice != null && _random.nextDouble() < 0.75) {
+        return switch (advice) {
+          'raise' when canReraise => Raise(v.seat),
+          'fold' => Fold(v.seat),
+          _ => Accept(v.seat),
+        };
+      }
       final r = _random.nextDouble();
       if (canReraise && r < 0.05) return Raise(v.seat);
       return r < (0.65 - style.run).clamp(0.1, 0.95)
@@ -141,7 +163,8 @@ class TrucoBot {
     final p =
         winProbability(v, samples: _samples) -
         (level == AiLevel.hard ? (reraise ? 0.12 : 0) : 0.08) -
-        style.run;
+        style.run +
+        _adviceShift(v);
     final opp = v.scoreOf(v.team.other);
     if (opp + current >= v.rules.targetScore) {
       // Running ends the game: fight.
@@ -164,6 +187,22 @@ class TrucoBot {
         : Fold(v.seat);
   }
 
+  /// How much the partner's opinion moves the chance of winning: their
+  /// cards are partly hidden from this player, so "Joga!" or "Seis!" says
+  /// they can help, "Corre!" that they can't. A hand already decided (no
+  /// hidden card can change it) doesn't listen.
+  double _adviceShift(PlayerView v) {
+    final advice = _partnerAdvice;
+    if (advice == null || _sureOutcome(v) != null) return 0;
+    final weight = _adviceFromPerson ? 1.25 : 1.0;
+    return weight *
+        switch (advice) {
+          'raise' => 0.14,
+          'accept' => 0.07,
+          _ => -0.12,
+        };
+  }
+
   /// true when the hand is surely won, false when surely lost, null when
   /// it still depends on hidden cards (every sampled deal agrees).
   bool? _sureOutcome(PlayerView v) {
@@ -176,6 +215,7 @@ class TrucoBot {
   /// What this player would answer to the raise if it were theirs to
   /// answer: the advice of the partner of whoever must answer.
   GameAction suggestAnswer(PlayerView v) {
+    _partnerAdvice = null;
     final p = v.pending!;
     return _answerRaise(v, [
       Accept(v.seat),

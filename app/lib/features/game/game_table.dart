@@ -34,7 +34,24 @@ class GameTableModel {
     this.personas = false,
     this.winsLabel = 'Placar da noite',
     this.shutoutEndsSeries = false,
+    this.seriesLabel,
   });
+
+  /// What the line under the score counts during the game ("Série"),
+  /// when not [winsLabel] (an online tournament tells its series below the
+  /// end panel, but still shows it at the top while playing).
+  final String? seriesLabel;
+
+  /// The label of the games-won line under the score, if any: a series is
+  /// always shown, the sitting once a game was won.
+  String? get barLabel {
+    final label = seriesLabel ?? winsLabel;
+    if (label == null) return null;
+    if (label != 'Série' && (wins[Team.a] ?? 0) + (wins[Team.b] ?? 0) == 0) {
+      return null;
+    }
+    return label;
+  }
 
   /// A tournament series where a 12 × 0 ends it at once ("12 × 0 elimina"):
   /// the end of such a game says so instead of the series score.
@@ -91,6 +108,7 @@ class GameTableModel {
     personas: personas,
     winsLabel: winsLabel,
     shutoutEndsSeries: shutoutEndsSeries,
+    seriesLabel: seriesLabel,
   );
 }
 
@@ -284,6 +302,10 @@ class _GameTableState extends State<GameTable> {
                   children: [
                     _TopBar(
                       view: v,
+                      series: m.barLabel == null
+                          ? null
+                          : '${m.barLabel}  ${m.wins[v.team]} × '
+                                '${m.wins[v.team.other]}',
                       onBack: a.onLeave,
                       onShowCode: a.onShowCode,
                       onInfo: a.onInfo,
@@ -654,7 +676,7 @@ class _GameTableState extends State<GameTable> {
               : nextSeat(v.turn);
           final ours = answerer != v.me && teamOfSeat(answerer) == v.team;
           prompt = ours
-              ? '${m.names[answerer]} decide. Sua sugestão:'
+              ? '${m.names[answerer]} decide. Sua opinião:'
               : 'Esperando a resposta…';
           if (ours && v.canSuggest && a.suggest != null) {
             buttons.addAll([
@@ -882,6 +904,7 @@ class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.view,
     required this.onBack,
+    this.series,
     this.onShowCode,
     this.onInfo,
     this.onMark,
@@ -890,6 +913,9 @@ class _TopBar extends StatelessWidget {
 
   final TableView view;
   final VoidCallback onBack;
+
+  /// Games won so far in the series (or the sitting), e.g. "Série  1 × 0".
+  final String? series;
   final VoidCallback? onShowCode;
   final VoidCallback? onInfo;
   final VoidCallback? onMark;
@@ -909,15 +935,38 @@ class _TopBar extends StatelessWidget {
           Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _ScorePill('Nós', view.scoreOf(view.team), AppColors.teamA),
-                  const SizedBox(width: 8),
-                  _ScorePill(
-                    'Eles',
-                    view.scoreOf(view.team.other),
-                    AppColors.teamB,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _ScorePill(
+                        'Nós',
+                        view.scoreOf(view.team),
+                        AppColors.teamA,
+                      ),
+                      const SizedBox(width: 8),
+                      _ScorePill(
+                        'Eles',
+                        view.scoreOf(view.team.other),
+                        AppColors.teamB,
+                      ),
+                    ],
                   ),
+                  if (series != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        series!,
+                        key: const ValueKey('series-score'),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

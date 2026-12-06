@@ -102,6 +102,56 @@ class LocalGameController extends Notifier<GameTableModel?> {
   /// Ends the moment to show cards after a hand worth 3+.
   Timer? _revealTimer;
 
+  /// The computer that must answer a raise waits for the person's opinion
+  /// (see [GameSession.opining]): counts down, then it answers alone.
+  Timer? _opinionTimer;
+  String? _opinionKey;
+  int? _opinionLeft;
+
+  void _stopOpinion() {
+    _opinionTimer?.cancel();
+    _opinionTimer = null;
+    _opinionKey = null;
+    _opinionLeft = null;
+  }
+
+  void _watchOpinion(TableView view) {
+    final session = _session;
+    final p = view.pending;
+    if (session == null || p == null || !view.canSuggest || !session.opining) {
+      if (_opinionKey != null) _stopOpinion();
+      return;
+    }
+    final key = '${view.handNumber}-${p.toLevel}';
+    if (key == _opinionKey) return;
+    _stopOpinion();
+    _opinionKey = key;
+    // Counted in steps of a quarter second (of the game's speed).
+    const step = 250;
+    var left = GameSession.opinionWindow;
+    void tick() {
+      if (_session != session || _opinionKey != key) return;
+      left -= step;
+      if (left <= 0) {
+        _stopOpinion();
+        if (session.opining) _play(session.timeout());
+        return;
+      }
+      final seconds = (left / 1000).ceil();
+      if (seconds == _opinionLeft) return;
+      _opinionLeft = seconds;
+      final m = state;
+      if (m != null) state = _model(m.view, busy: m.busy);
+    }
+
+    final period = _ms(step);
+    _opinionTimer = Timer.periodic(
+      period == Duration.zero ? const Duration(milliseconds: 1) : period,
+      (_) => tick(),
+    );
+    _opinionLeft = (GameSession.opinionWindow / 1000).ceil();
+  }
+
   /// Timers of the dealer draw (bots' picks, countdown, reveal).
   final List<Timer> _drawTimers = [];
   double _speed = 1;
@@ -110,6 +160,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
   GameTableModel? build() {
     ref.onDispose(_player.dispose);
     ref.onDispose(() => _revealTimer?.cancel());
+    ref.onDispose(_stopOpinion);
     ref.onDispose(_cancelDraw);
     return null;
   }
@@ -262,6 +313,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
       styles: [for (final p in _people) p?.style ?? BotStyle.neutral],
     );
     _revealTimer?.cancel();
+    _stopOpinion();
     _player.reset();
     state = null;
     _tip = null;
@@ -342,6 +394,7 @@ class LocalGameController extends Notifier<GameTableModel?> {
     _cancelDraw();
     _draw = null;
     _revealTimer?.cancel();
+    _stopOpinion();
     _player.reset();
     _session = null;
     state = null;
@@ -536,8 +589,14 @@ class LocalGameController extends Notifier<GameTableModel?> {
         },
       );
     }
-    state = GameTableModel(
+    if (!busy) _watchOpinion(view);
+    state = _model(view, busy: busy);
+  }
+
+  GameTableModel _model(TableView view, {required bool busy}) {
+    return GameTableModel(
       view: view,
+      secondsLeft: busy ? null : _opinionLeft,
       names: _names,
       wins: _wins,
       winsLabel: !inAiTournament

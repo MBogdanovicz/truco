@@ -26,6 +26,8 @@ interface EngineOut {
   forfeit?: "a" | "b";
   /** The hand is over and people may show their cards for a moment. */
   reveal?: boolean;
+  /** A computer that must answer a raise waits for its partner's opinion. */
+  opine?: boolean;
   /** Before the first hand: people draw a card to see who deals. */
   draw?: boolean;
   error?: string;
@@ -34,6 +36,10 @@ interface EngineOut {
 /** How long people have to show their cards after a hand worth 3+ (the
  * engine's FrameDelays.revealWindow). */
 const REVEAL_MS = 7000;
+
+/** How long a computer waits for its partner's opinion on a raise (the
+ * engine's GameSession.opinionWindow). */
+const OPINE_MS = 10_000;
 
 /** How long people have to draw a card for the first dealer (the
  * engine's FrameDelays.drawWindow). */
@@ -624,8 +630,12 @@ export class Game {
       ? DRAW_MS
       : out.reveal
       ? REVEAL_MS
+      : out.opine
+      ? OPINE_MS
       : turnMs(room.rules);
-    if (out.waitingFor === undefined && !out.reveal && !out.draw) return null;
+    if (
+      out.waitingFor === undefined && !out.reveal && !out.draw && !out.opine
+    ) return null;
     if (turn === null) return null;
     // Everyone first watches the moves just made.
     const showing = Math.max(
