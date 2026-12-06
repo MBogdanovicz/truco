@@ -9,6 +9,7 @@ import '../../data/tournaments.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../game/rules_screen.dart';
 import 'bracket_view.dart';
+import 'standings_table.dart';
 
 /// One tournament: sign-up, the bracket or table, and the person's match.
 class TournamentScreen extends ConsumerStatefulWidget {
@@ -376,6 +377,15 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
     );
   }
 
+  StandingsLine _line(StandingRow r) => (
+    name: r.team.label,
+    played: r.played,
+    wins: r.wins,
+    games: r.gameBalance,
+    balance: r.balance,
+    isMe: r.team.has(_me),
+  );
+
   List<Widget> _results(TournamentDetail d) {
     final t = d.tournament;
     final rounds = <int, List<TournamentMatch>>{};
@@ -386,22 +396,12 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
     if (t.format == TournamentFormat.roundRobin) {
       final table = standingsOf(d.teams, d.matches);
       out.add(
-        AppSection(
+        StandingsTable(
           header: 'Classificação',
-          footer: 'V: vitórias · D: derrotas · S: saldo de tentos',
-          children: [
-            for (final (i, r) in table.indexed)
-              AppTile(
-                title: '${i + 1}. ${r.team.label}',
-                trailing: Text(
-                  '${r.wins} V  ${r.losses} D  '
-                  '${r.balance >= 0 ? '+' : ''}${r.balance} S',
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                highlighted: r.team.has(_me),
-              ),
-          ],
+          footer: standingsLegend(series: t.bestOf > 1),
+          medals: true,
+          series: t.bestOf > 1,
+          lines: [for (final r in table) _line(r)],
         ),
       );
     }
@@ -418,25 +418,15 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
             if (ids.contains(x.id)) x,
         ], games);
         out.add(
-          AppSection(
+          StandingsTable(
             header: groupName(g),
             footer: g == groups.last
-                ? 'Os dois primeiros de cada grupo vão para o mata-mata. '
-                      'V: vitórias · D: derrotas · S: saldo de tentos'
+                ? 'Em dourado, quem vai para o mata-mata: os dois primeiros '
+                      'de cada grupo. ${standingsLegend(series: t.bestOf > 1)}'
                 : null,
-            children: [
-              for (final (i, r) in table.indexed)
-                AppTile(
-                  title: '${i + 1}. ${r.team.label}',
-                  trailing: Text(
-                    '${r.wins} V  ${r.losses} D  '
-                    '${r.balance >= 0 ? '+' : ''}${r.balance} S',
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  highlighted: r.team.has(_me),
-                ),
-            ],
+            qualify: 2,
+            series: t.bestOf > 1,
+            lines: [for (final r in table) _line(r)],
           ),
         );
       }

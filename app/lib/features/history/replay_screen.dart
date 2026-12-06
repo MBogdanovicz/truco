@@ -13,7 +13,8 @@ import '../game/game_table.dart';
 
 /// The table, move by move, of one hand of a saved game, as the person saw it
 /// plus the partner's cards. The opponents' cards show only when played
-/// (or shown at the end of the hand).
+/// (or shown at the end of the hand). In a mão de ferro, where nobody saw
+/// their cards, the replay shows the person's and the partner's.
 List<TableView> replayViews(SavedGame game, int hand) {
   final starts = game.handStarts;
   final from = starts[hand - 1];
@@ -24,6 +25,8 @@ List<TableView> replayViews(SavedGame game, int hand) {
     final s = game.session(k);
     final v = s.viewFor(game.me);
     final view = v.copyWith(
+      hand: s.game.handOf(game.me),
+      iron: false,
       partnerHand: s.game.handOf((game.me + 2) % 4),
       mustAnswer: false,
       myTurn: false,

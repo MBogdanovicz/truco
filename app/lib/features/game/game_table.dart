@@ -33,7 +33,12 @@ class GameTableModel {
     this.spectator = false,
     this.personas = false,
     this.winsLabel = 'Placar da noite',
+    this.shutoutEndsSeries = false,
   });
+
+  /// A tournament series where a 12 × 0 ends it at once ("12 × 0 elimina"):
+  /// the end of such a game says so instead of the series score.
+  final bool shutoutEndsSeries;
 
   /// What [wins] counts: games of the sitting, or of a tournament series.
   /// Null: no score line (a single tournament game).
@@ -85,6 +90,7 @@ class GameTableModel {
     spectator: spectator,
     personas: personas,
     winsLabel: winsLabel,
+    shutoutEndsSeries: shutoutEndsSeries,
   );
 }
 
@@ -549,7 +555,15 @@ class _GameTableState extends State<GameTable> {
                       : shutout
                       ? (won ? '\nDoze a zero! Pra baixo da mesa!' : '\nDoze a zero… pra baixo da mesa!')
                       : ''}'
-                  '${m.winsLabel == null ? '' : '\n${m.winsLabel}: ${m.wins[side]} × ${m.wins[side.other]}'}',
+                  '${m.winsLabel == null
+                      ? ''
+                      : shutout && m.shutoutEndsSeries && v.forfeited == null
+                      ? '\nSérie encerrada pelo 12 × 0. ${winners != null
+                            ? 'Eles levam.'
+                            : won
+                            ? 'Vocês levam!'
+                            : 'Eles levam.'}'
+                      : '\n${m.winsLabel}: ${m.wins[side]} × ${m.wins[side.other]}'}',
                   textAlign: TextAlign.center,
                 ),
                 if (m.coachSummary != null) ...[

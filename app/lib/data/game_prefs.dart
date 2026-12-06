@@ -18,6 +18,7 @@ class PreferredRulesNotifier extends Notifier<TrucoRules> {
   static const _kSeeOnRaise = 'game.seePartnerOnRaise';
   static const _kSeeOnDecision = 'game.bothTeamsSeeOnDecision';
   static const _kFoot = 'game.dealerSeesPartnerThirdCard';
+  static const _kCut = 'game.cutterSeesPartnerFirstCard';
   static const _kTurn = 'game.turnSeconds';
 
   @override
@@ -41,6 +42,7 @@ class PreferredRulesNotifier extends Notifier<TrucoRules> {
         seePartnerOnRaise: p.getBool(_kSeeOnRaise),
         bothTeamsSeeOnDecision: p.getBool(_kSeeOnDecision),
         dealerSeesPartnerThirdCard: p.getBool(_kFoot),
+        cutterSeesPartnerFirstCard: p.getBool(_kCut),
         turnSeconds: TrucoRules.turnSecondsOptions.contains(turn) ? turn : null,
       );
     } on Object {
@@ -59,6 +61,7 @@ class PreferredRulesNotifier extends Notifier<TrucoRules> {
       await p.setBool(_kSeeOnRaise, rules.seePartnerOnRaise);
       await p.setBool(_kSeeOnDecision, rules.bothTeamsSeeOnDecision);
       await p.setBool(_kFoot, rules.dealerSeesPartnerThirdCard);
+      await p.setBool(_kCut, rules.cutterSeesPartnerFirstCard);
       await p.setInt(_kTurn, rules.turnSeconds);
     } on Object {
       // Not remembered; still used for now.

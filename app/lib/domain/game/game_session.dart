@@ -281,23 +281,21 @@ class GameSession {
   }
 
   /// A computer at the contra-pé or the pé signals the person who plays
-  /// before it: "call" with a card that closes the round, "help" with
-  /// nothing good.
+  /// before it: "call" with a real game (a manilha and another strong card,
+  /// or a manilha as the last card), "help" with nothing good. A lone gato
+  /// or copas is not a game: it would have to be spent on a low card. Easy
+  /// and medium computers sometimes call with it anyway.
   void _botSignals(Frames frames) {
     if (game.phase != GamePhase.playing) return;
     final waiting = game.turn;
     if (!isHuman(waiting)) return;
     final bot = partnerOf(waiting);
     if (isHuman(bot) || !_maySignal(bot)) return;
-    final best = game
-        .handOf(bot)
-        .map((c) => rules.strength(c, vira: game.vira))
-        .fold(-1, max);
-    final kind = best >= 10
-        ? 'call'
-        : best <= 6
-        ? 'help'
-        : null;
+    final kind = botSignalFor(
+      [for (final c in game.handOf(bot)) rules.strength(c, vira: game.vira)],
+      bots[bot] ?? AiLevel.medium,
+      _random,
+    );
     if (kind == null || _random.nextDouble() < 0.25) return;
     (_signals[_roundKey] ??= {})[bot] = kind;
     log.add({'t': 'signal', 's': bot, 'k': kind});
@@ -741,4 +739,25 @@ GameAction actionFromJson(Map<String, Object?> j) {
     'fold' => Fold(seat),
     _ => throw GameRuleError('unknown action ${j['t']}'),
   };
+}
+
+/// The signal a computer gives its partner, from the strengths of its cards:
+/// "call", "help" or none.
+String? botSignalFor(List<int> strengths, AiLevel level, Random random) {
+  final s = [...strengths]..sort((a, b) => b.compareTo(a));
+  if (s.isEmpty) return null;
+  final best = s.first;
+  final second = s.length > 1 ? s[1] : -1;
+  if (best >= 10 && (s.length == 1 || second >= 9)) return 'call';
+  if (best >= 12) {
+    // Just the gato or the copas: no call, except a looser computer now and
+    // then.
+    final loose = switch (level) {
+      AiLevel.easy => 0.35,
+      AiLevel.medium => 0.15,
+      _ => 0.0,
+    };
+    return random.nextDouble() < loose ? 'call' : null;
+  }
+  return best <= 6 ? 'help' : null;
 }

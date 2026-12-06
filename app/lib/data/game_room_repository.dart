@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../domain/game/ai.dart';
 import '../domain/game/rules.dart';
 import '../domain/game/table_view.dart';
+import '../domain/game/truco_game.dart';
+import '../domain/scorekeeper/team.dart';
 import 'auth_repository.dart';
 
 enum GameRoomStatus { lobby, playing, finished, closed }
@@ -46,6 +48,7 @@ class GameRoomSnapshot {
     this.tournamentMatchId,
     this.tournamentId,
     this.bestOf = 1,
+    this.shutoutEnds = false,
   });
 
   final String id;
@@ -79,10 +82,24 @@ class GameRoomSnapshot {
 
   bool get isTournament => tournamentMatchId != null;
 
+  /// "12 × 0 elimina": a 12 × 0 game ends this match's series at once.
+  final bool shutoutEnds;
+
+  /// The last game of the room ended 12 × 0 and that ended the series.
+  bool get endedByShutout {
+    if (!shutoutEnds || bestOf <= 1 || status != GameRoomStatus.finished) {
+      return false;
+    }
+    final last = frames.lastOrNull;
+    if (last == null || last.phase != GamePhase.gameOver) return false;
+    final a = last.scoreOf(Team.a), b = last.scoreOf(Team.b);
+    return a != b && (a == 0 || b == 0);
+  }
+
   /// The series of a tournament match is decided.
   bool get seriesOver {
     final need = bestOf ~/ 2 + 1;
-    return wins.$1 >= need || wins.$2 >= need;
+    return wins.$1 >= need || wins.$2 >= need || endedByShutout;
   }
 
   GameSeat? seatOf(String userId) =>
@@ -125,6 +142,7 @@ class GameRoomSnapshot {
       tournamentMatchId: room['tournament_match_id'] as String?,
       tournamentId: (room['rules'] as Map?)?['torneio'] as String?,
       bestOf: ((room['rules'] as Map?)?['serie'] as num?)?.toInt() ?? 1,
+      shutoutEnds: (room['rules'] as Map?)?['zero'] == true,
       viewVersion: (view?['version'] as int?) ?? 0,
       frames: [
         for (final f in (view?['frames'] as List?) ?? const [])

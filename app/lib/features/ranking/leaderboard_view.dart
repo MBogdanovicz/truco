@@ -144,9 +144,9 @@ class _LeaderboardViewState extends ConsumerState<LeaderboardView> {
         final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.medium;
         return AppSection(
           footer: wide
-              ? 'J jogos · V vitórias · D derrotas · SP saldo médio de tentos por jogo · '
+              ? 'J jogos · V vitórias · D derrotas · ST saldo médio de tentos por jogo · '
                     '% aproveitamento · 12x0 aplicados/tomados'
-              : 'J jogos · V vitórias · D derrotas · SP saldo médio de tentos por jogo',
+              : 'J jogos · V vitórias · D derrotas · ST saldo médio de tentos por jogo',
           children: [
             _TableRow.header(wide: wide),
             for (var i = 0; i < list.length; i++)
@@ -296,7 +296,7 @@ class _TableRow extends StatelessWidget {
           cell(e == null ? 'J' : '${e.games}', _num),
           cell(e == null ? 'V' : '${e.wins}', _num),
           cell(e == null ? 'D' : '${e.losses}', _num),
-          cell(e == null ? 'SP' : saldoText, _saldo),
+          cell(e == null ? 'ST' : saldoText, _saldo),
           if (wide) ...[
             cell(e == null ? '%' : '${(e.winRate * 100).round()}', _rate),
             cell(

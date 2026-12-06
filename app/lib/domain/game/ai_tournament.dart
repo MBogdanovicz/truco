@@ -224,7 +224,7 @@ class AiMatch {
 }
 
 /// A row of the round-robin table.
-typedef AiStanding = ({int team, int played, int wins, int balance});
+typedef AiStanding = ({int team, int played, int wins, int games, int balance});
 
 /// A tournament against the computer, all on this device: the person and a
 /// partner they pick, against pairs of the other computer players.
@@ -630,36 +630,66 @@ class AiTournament {
   List<AiStanding> groupStandings(int group) =>
       _table(matches.where((m) => m.group == group));
 
-  /// Round robin: wins first, then the balance of tentos.
+  /// Round robin: wins first, then confronto direto, then the balance.
   List<AiStanding> get standings => _table(matches);
 
-  /// Wins first, then the balance of tentos, of the teams in [list].
+  /// Series won, then the balance of games in the series, then the series
+  /// between the teams still level (confronto direto), then the balance of
+  /// tentos, of the teams in [list].
   static List<AiStanding> _table(Iterable<AiMatch> list) {
     final ids = <int>{
       for (final m in list) ...[?m.a, ?m.b],
     }.toList()..sort();
     final rows = {
-      for (final t in ids) t: (team: t, played: 0, wins: 0, balance: 0),
+      for (final t in ids)
+        t: (team: t, played: 0, wins: 0, games: 0, balance: 0),
     };
     for (final m in list.where((m) => m.played && !m.skipped)) {
       final ours = m.games.fold(0, (s, g) => s + g.a);
       final theirs = m.games.fold(0, (s, g) => s + g.b);
-      for (final (team, plus, minus, won) in [
-        (m.a!, ours, theirs, m.winner == m.a),
-        (m.b!, theirs, ours, m.winner == m.b),
+      for (final (team, plus, minus, won, games) in [
+        (m.a!, ours, theirs, m.winner == m.a, m.winsA - m.winsB),
+        (m.b!, theirs, ours, m.winner == m.b, m.winsB - m.winsA),
       ]) {
         final r = rows[team]!;
         rows[team] = (
           team: team,
           played: r.played + 1,
           wins: r.wins + (won ? 1 : 0),
+          games: r.games + games,
           balance: r.balance + plus - minus,
         );
       }
     }
-    return rows.values.toList()..sort(
+    // Among teams level on wins, the games between them come first
+    // (confronto direto).
+    final all = rows.values.toList();
+    final direct = {
+      for (final r in all)
+        r.team: () {
+          final level = {
+            for (final o in all)
+              if (o.wins == r.wins && o.games == r.games) o.team,
+          };
+          return list
+              .where(
+                (m) =>
+                    m.played &&
+                    !m.skipped &&
+                    m.winner == r.team &&
+                    level.contains(m.a) &&
+                    level.contains(m.b),
+              )
+              .length;
+        }(),
+    };
+    return all..sort(
       (x, y) => y.wins != x.wins
           ? y.wins.compareTo(x.wins)
+          : y.games != x.games
+          ? y.games.compareTo(x.games)
+          : direct[y.team] != direct[x.team]
+          ? direct[y.team]!.compareTo(direct[x.team]!)
           : y.balance.compareTo(x.balance),
     );
   }

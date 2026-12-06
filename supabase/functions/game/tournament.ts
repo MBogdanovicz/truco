@@ -307,9 +307,14 @@ export function cupKnockout(tables: string[][]): [string | null, string | null][
   return out;
 }
 
-/** Round robin standings: wins, then tento balance, then tentos made. */
+/** Round robin standings: series won; then the balance of games in the
+ * series (a 2 × 0 counts more than a 2 × 1); among teams still level, the
+ * series between them (confronto direto); then tento balance, then tentos
+ * made. With single games the game balance follows the wins. */
 export function standings(teams: string[], matches: Match[]) {
-  const rows = new Map(teams.map((t) => [t, { team: t, played: 0, wins: 0, pf: 0, pa: 0 }]));
+  const rows = new Map(
+    teams.map((t) => [t, { team: t, played: 0, wins: 0, gf: 0, ga: 0, pf: 0, pa: 0 }]),
+  );
   for (const m of matches) {
     if (m.status !== "done" || !m.team_a || !m.team_b) continue;
     const a = rows.get(m.team_a);
@@ -319,13 +324,36 @@ export function standings(teams: string[], matches: Match[]) {
     b.played++;
     if (m.winner === m.team_a) a.wins++;
     if (m.winner === m.team_b) b.wins++;
+    a.gf += m.games_a ?? 0;
+    a.ga += m.games_b ?? 0;
+    b.gf += m.games_b ?? 0;
+    b.ga += m.games_a ?? 0;
     a.pf += m.score_a ?? 0;
     a.pa += m.score_b ?? 0;
     b.pf += m.score_b ?? 0;
     b.pa += m.score_a ?? 0;
   }
-  return [...rows.values()].sort((x, y) =>
-    y.wins - x.wins || (y.pf - y.pa) - (x.pf - x.pa) || y.pf - x.pf
+  const all = [...rows.values()];
+  type Row = (typeof all)[number];
+  const games = (r: Row) => r.gf - r.ga;
+  // Series won among the teams level with this one so far.
+  const direct = new Map<string, number>();
+  for (const r of all) {
+    const level = new Set(
+      all.filter((o) => o.wins === r.wins && games(o) === games(r)).map((o) => o.team),
+    );
+    direct.set(
+      r.team,
+      matches.filter((m) =>
+        m.status === "done" && m.winner === r.team &&
+        level.has(m.team_a ?? "") && level.has(m.team_b ?? "")
+      ).length,
+    );
+  }
+  return all.sort((x, y) =>
+    y.wins - x.wins || games(y) - games(x) ||
+    direct.get(y.team)! - direct.get(x.team)! ||
+    (y.pf - y.pa) - (x.pf - x.pa) || y.pf - x.pf
   );
 }
 
@@ -781,7 +809,15 @@ export class Tournaments {
     const host = new Game(this.db, humans[0].user_id, false, humans[0].name);
     const { roomId, code } = await host.createForTournament({
       // "serie": games in the match, so the app knows when it's over.
-      rules: { ...t.rules, serie: m.best_of || 1, torneio: t.id },
+      // "zero": a 12 × 0 ends this series at once ("12 × 0 elimina").
+      rules: {
+        ...t.rules,
+        serie: m.best_of || 1,
+        torneio: t.id,
+        ...(t.shutout_ends && (m.best_of || 1) > 1 && m.group_no == null
+          ? { zero: true }
+          : {}),
+      },
       groupId: t.group_id,
       matchId: m.id,
       seats: slow ? humans : [],

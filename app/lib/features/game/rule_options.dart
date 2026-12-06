@@ -73,6 +73,17 @@ List<Widget> ruleOptionTiles(
           onChanged(rules.copyWith(dealerSeesPartnerThirdCard: v)),
     ),
   ),
+  AppTile(
+    title: 'Contra-pé vê a 1ª carta do parceiro',
+    subtitle:
+        'Quem corta o baralho (à esquerda de quem dá) vê a primeira carta '
+        'entregue ao parceiro.',
+    trailing: AppSwitch(
+      value: rules.cutterSeesPartnerFirstCard,
+      onChanged: (v) =>
+          onChanged(rules.copyWith(cutterSeesPartnerFirstCard: v)),
+    ),
+  ),
 ];
 
 /// One line with every table option, e.g. "Manilha virada · coberta ·
@@ -86,6 +97,7 @@ String rulesLine(TrucoRules r) => [
   if (r.seePartnerOnRaise) 'vê o parceiro no truco',
   if (r.bothTeamsSeeOnDecision) 'mão de onze: as duas veem',
   if (r.dealerSeesPartnerThirdCard) 'quem dá vê a 3ª carta',
+  if (r.cutterSeesPartnerFirstCard) 'contra-pé vê a 1ª carta',
 ].join(' · ');
 
 /// "Regras" summary with an icon to change them for this game only. Starts

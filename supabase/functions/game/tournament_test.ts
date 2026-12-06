@@ -9,6 +9,7 @@ import {
   FINAL_ROUND,
   knockoutFirstRound,
   roundRobin,
+  standings,
   Tournaments,
 } from "./tournament.ts";
 import { spectatorView } from "./game.ts";
@@ -538,4 +539,42 @@ Deno.test("leaving a tournament game gives it up (W.O.)", async () => {
   assert(m.winner === b.id, "the other pair wins");
   assert(room().status === "finished");
   assert(room().wins_b === 1);
+});
+
+Deno.test("standings: confronto direto breaks a tie on wins before the balance", () => {
+  const m = (id: string, a: string, b: string, winner: string, sa: number, sb: number) => ({
+    id, tournament_id: "t", round: 1, slot: 0, team_a: a, team_b: b,
+    room_id: null, deadline: null, status: "done" as const, winner,
+    games_a: 0, games_b: 0, best_of: 1, score_a: sa, score_b: sb,
+    walkover: false, present: [],
+  });
+  // x and y both win twice; y has the better balance but x beat y.
+  const table = standings(["x", "y", "z", "w"], [
+    m("1", "x", "y", "x", 12, 10),
+    m("2", "x", "z", "z", 2, 12),
+    m("3", "x", "w", "x", 12, 10),
+    m("4", "y", "z", "y", 12, 0),
+    m("5", "y", "w", "y", 12, 0),
+    m("6", "z", "w", "w", 0, 12),
+  ]);
+  assert(table[0].team === "x" && table[1].team === "y", JSON.stringify(table));
+});
+
+Deno.test("standings: in series, a 2 × 0 counts more than a 2 × 1", () => {
+  const m = (id: string, a: string, b: string, winner: string, ga: number, gb: number) => ({
+    id, tournament_id: "t", round: 1, slot: 0, team_a: a, team_b: b,
+    room_id: null, deadline: null, status: "done" as const, winner,
+    games_a: ga, games_b: gb, best_of: 3, score_a: 24, score_b: 24,
+    walkover: false, present: [],
+  });
+  // x and y win two series each; x beat y, but y won its series 2 × 0.
+  const table = standings(["x", "y", "z", "w"], [
+    m("1", "x", "y", "x", 2, 1),
+    m("2", "x", "z", "z", 1, 2),
+    m("3", "x", "w", "x", 2, 1),
+    m("4", "y", "z", "y", 2, 0),
+    m("5", "y", "w", "y", 2, 0),
+    m("6", "z", "w", "w", 0, 2),
+  ]);
+  assert(table[0].team === "y" && table[1].team === "x", JSON.stringify(table));
 });

@@ -242,7 +242,10 @@ class _OnlineGameState extends ConsumerState<OnlineGameScreen> {
               ? 'Próxima partida (${room.wins.$1} × ${room.wins.$2})'
               : 'Revanche',
           gameOverExtra: room.isTournament
-              ? (room.seriesOver || room.bestOf <= 1
+              ? (room.endedByShutout
+                    ? 'Série encerrada pelo 12 × 0. O resultado já está na '
+                          'chave.'
+                    : room.seriesOver || room.bestOf <= 1
                     ? 'Fim do jogo do torneio. O resultado já está na chave.'
                     : 'Série ${bestOfLabel(room.bestOf).toLowerCase()}: '
                           '${room.wins.$1} × ${room.wins.$2}.')

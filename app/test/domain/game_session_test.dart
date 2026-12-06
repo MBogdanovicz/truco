@@ -309,5 +309,28 @@ void main() {
       );
       expect(played, strongest);
     });
+
+    test('a computer calls with a real game, not with a lone gato', () {
+      int calls(List<int> hand, AiLevel level) {
+        final r = Random(1);
+        var n = 0;
+        for (var i = 0; i < 1000; i++) {
+          if (botSignalFor(hand, level, r) == 'call') n++;
+        }
+        return n;
+      }
+
+      // Gato + 3: a game.
+      expect(calls([13, 9, 2], AiLevel.hard), 1000);
+      // Gato as the last card closes the round.
+      expect(calls([13], AiLevel.hard), 1000);
+      // Just the gato (or the copas): hard never calls, the others now and
+      // then.
+      expect(calls([13, 3, 1], AiLevel.hard), 0);
+      expect(calls([12, 5], AiLevel.hard), 0);
+      expect(calls([13, 3, 1], AiLevel.medium), inInclusiveRange(80, 250));
+      expect(calls([13, 3, 1], AiLevel.easy), inInclusiveRange(250, 450));
+      expect(botSignalFor([5, 3, 1], AiLevel.hard, Random(1)), 'help');
+    });
   });
 }

@@ -175,6 +175,8 @@ class TableView {
 
   TableView copyWith({
     int? delayMs,
+    List<Card>? hand,
+    bool? iron,
     List<Card>? partnerHand,
     bool? mustAnswer,
     bool? myTurn,
@@ -197,11 +199,11 @@ class TableView {
     stakeLevel: stakeLevel,
     pending: pending,
     decisionTeam: decisionTeam,
-    iron: iron,
+    iron: iron ?? this.iron,
     scores: scores,
     rounds: rounds,
     currentPlays: currentPlays,
-    hand: hand,
+    hand: hand ?? this.hand,
     handCounts: handCounts,
     partnerHand: partnerHand ?? this.partnerHand,
     partnerShownForRaise: partnerShownForRaise,

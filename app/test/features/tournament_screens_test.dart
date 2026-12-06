@@ -178,7 +178,7 @@ void main() {
       ),
     );
     expect(find.text('Classificação'), findsOneWidget);
-    expect(find.text('1. Eu e Par'), findsOneWidget);
+    expect(find.text('Eu e Par'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

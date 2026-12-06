@@ -14,6 +14,7 @@ import '../../domain/game/personas.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../../ui/theme/app_theme.dart';
 import '../history/replay_screen.dart';
+import '../tournaments/standings_table.dart';
 import 'local_game_controller.dart';
 
 /// "Torneio contra o computador": the person and a partner of their choice
@@ -197,9 +198,11 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
           if (_hasSeries)
             AppTile(
               title: '12 × 0 elimina',
-              subtitle:
-                  'Numa série, quem ganha um jogo de 12 × 0 leva a '
-                  'série na hora.',
+              subtitle: _format == AiTournamentFormat.cup
+                  ? 'Só no mata-mata: numa série, quem ganha um jogo de '
+                        '12 × 0 leva a série na hora.'
+                  : 'Numa série, quem ganha um jogo de 12 × 0 leva a '
+                        'série na hora.',
               trailing: AppSwitch(
                 value: _shutoutEnds,
                 onChanged: (v) => setState(() => _shutoutEnds = v),
@@ -251,19 +254,23 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
             ),
             onTap: () => setState(() => _partner = _random),
           ),
-          for (final p in personas)
-            AppTile(
-              key: ValueKey('partner-${p.name}'),
-              title: p.name,
-              subtitle: '${_levelLabel(p.level)} · ${p.blurb}',
-              leading: Icon(
-                _partner == p.name
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
-                color: _partner == p.name ? AppColors.felt : null,
-              ),
-              onTap: () => setState(() => _partner = p.name),
+          AppTile(
+            key: const ValueKey('partner-pick'),
+            title: 'Selecionar parceiro',
+            subtitle: _partner == null || _partner == _random
+                ? 'Escolha quem joga com você.'
+                : _partnerLine(_partner!),
+            leading: Icon(
+              _partner != null && _partner != _random
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off,
+              color: _partner != null && _partner != _random
+                  ? AppColors.felt
+                  : null,
             ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickPartner,
+          ),
         ],
       ),
       AppButton(
@@ -288,7 +295,52 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
     ];
   }
 
+  String _partnerLine(String name) {
+    final p = personas.where((x) => x.name == name).firstOrNull;
+    return p == null ? name : '$name · ${_levelLabel(p.level)}';
+  }
+
+  Future<void> _pickPartner() async {
+    final name = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (context) => AppScaffold(
+          title: 'Seu parceiro',
+          children: [
+            AppSection(
+              footer: 'Os outros formam as duplas adversárias, sorteadas.',
+              children: [
+                for (final p in personas)
+                  AppTile(
+                    key: ValueKey('partner-${p.name}'),
+                    title: p.name,
+                    subtitle: '${_levelLabel(p.level)} · ${p.blurb}',
+                    leading: Icon(
+                      _partner == p.name
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      color: _partner == p.name ? AppColors.felt : null,
+                    ),
+                    onTap: () => Navigator.of(context).pop(p.name),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (name != null && mounted) setState(() => _partner = name);
+  }
+
   // ----------------------------------------------------------- bracket --
+
+  StandingsLine _line(AiTournament t, AiStanding s) => (
+    name: _teamName(t, s.team),
+    played: s.played,
+    wins: s.wins,
+    games: s.games,
+    balance: s.balance,
+    isMe: s.team == 0,
+  );
 
   String _teamName(AiTournament t, int? i) => i == null
       ? 'A definir'
@@ -417,35 +469,23 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
         ),
       if (t.format == AiTournamentFormat.cup)
         for (var g = 0; g < t.groupCount; g++)
-          AppSection(
+          StandingsTable(
             header: aiGroupName(g),
             footer: g == t.groupCount - 1
-                ? 'Os dois primeiros de cada grupo seguem. Vitórias, depois '
-                      'saldo de tentos.'
+                ? 'Em dourado, quem segue para o mata-mata: os dois primeiros '
+                      'de cada grupo. ${standingsLegend(series: t.matches.first.bestOf > 1)}'
                 : null,
-            children: [
-              for (final (i, s) in t.groupStandings(g).indexed)
-                AppTile(
-                  title: '${i + 1}º ${_teamName(t, s.team)}',
-                  subtitle:
-                      '${s.wins} ${s.wins == 1 ? 'vitória' : 'vitórias'} em '
-                      '${s.played} · saldo ${s.balance >= 0 ? '+' : ''}${s.balance}',
-                ),
-            ],
+            qualify: 2,
+            series: t.matches.first.bestOf > 1,
+            lines: [for (final s in t.groupStandings(g)) _line(t, s)],
           ),
       if (t.format == AiTournamentFormat.roundRobin)
-        AppSection(
+        StandingsTable(
           header: 'Classificação',
-          footer: 'Vitórias, depois saldo de tentos.',
-          children: [
-            for (final (i, s) in t.standings.indexed)
-              AppTile(
-                title: '${i + 1}º ${_teamName(t, s.team)}',
-                subtitle:
-                    '${s.wins} ${s.wins == 1 ? 'vitória' : 'vitórias'} em '
-                    '${s.played} · saldo ${s.balance >= 0 ? '+' : ''}${s.balance}',
-              ),
-          ],
+          footer: standingsLegend(series: t.matches.first.bestOf > 1),
+          medals: true,
+          series: t.matches.first.bestOf > 1,
+          lines: [for (final s in t.standings) _line(t, s)],
         ),
       for (final group in _groups(t))
         AppSection(
