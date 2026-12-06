@@ -8,12 +8,14 @@ typedef StandingsLine = ({
   String name,
   int played,
   int wins,
+  int games,
   int balance,
   bool isMe,
 });
 
 /// A tournament table like a football league table: position, team, games,
-/// wins, losses and the balance of tentos. The first [qualify] places are
+/// wins, losses, the balance of games in the series ([series] only) and the
+/// balance of tentos. The first [qualify] places are
 /// gold (they go on to the knockout); with [medals], the first three get
 /// gold, silver and bronze instead (a round robin, where the table is the
 /// result).
@@ -25,7 +27,11 @@ class StandingsTable extends StatelessWidget {
     this.footer,
     this.qualify = 0,
     this.medals = false,
+    this.series = false,
   });
+
+  /// Matches are series (best of 3 or 5): a column for the balance of games.
+  final bool series;
 
   final List<StandingsLine> lines;
   final String? header;
@@ -38,11 +44,12 @@ class StandingsTable extends StatelessWidget {
     header: header,
     footer: footer,
     children: [
-      const _Row.header(),
+      _Row.header(series: series),
       for (final (i, l) in lines.indexed)
         _Row(
           position: i + 1,
           line: l,
+          series: series,
           qualifies: i < qualify,
           medal: !medals
               ? null
@@ -63,9 +70,10 @@ class _Row extends StatelessWidget {
     required this.line,
     required this.qualifies,
     required this.medal,
+    required this.series,
   });
 
-  const _Row.header()
+  const _Row.header({required this.series})
     : position = 0,
       line = null,
       qualifies = false,
@@ -75,6 +83,7 @@ class _Row extends StatelessWidget {
   final StandingsLine? line;
   final bool qualifies;
   final Color? medal;
+  final bool series;
 
   static const _pos = 30.0;
   static const _num = 30.0;
@@ -134,12 +143,12 @@ class _Row extends StatelessWidget {
       );
     }
 
-    final saldo = l?.balance ?? 0;
-    final saldoText = saldo > 0
-        ? '+$saldo'
-        : saldo < 0
-        ? '−${-saldo}'
+    String signed(int n) => n > 0
+        ? '+$n'
+        : n < 0
+        ? '−${-n}'
         : '0';
+    final saldoText = signed(l?.balance ?? 0);
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       child: Row(
@@ -156,6 +165,7 @@ class _Row extends StatelessWidget {
                 : numbers?.copyWith(fontWeight: FontWeight.w700),
           ),
           cell(l == null ? 'D' : '${l.played - l.wins}', _num),
+          if (series) cell(l == null ? 'SP' : signed(l.games), _saldo),
           cell(l == null ? 'ST' : saldoText, _saldo),
         ],
       ),
@@ -179,3 +189,11 @@ class _Row extends StatelessWidget {
     );
   }
 }
+
+/// The legend under a table: the columns and the order of the criteria.
+String standingsLegend({required bool series}) => series
+    ? 'J séries · V vitórias · D derrotas · SP saldo de partidas · '
+          'ST saldo de tentos. Ordem: vitórias, saldo de partidas, confronto '
+          'direto, saldo de tentos.'
+    : 'J jogos · V vitórias · D derrotas · ST saldo de tentos. Ordem: '
+          'vitórias, confronto direto, saldo de tentos.';

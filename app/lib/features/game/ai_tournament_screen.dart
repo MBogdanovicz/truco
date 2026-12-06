@@ -337,6 +337,7 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
     name: _teamName(t, s.team),
     played: s.played,
     wins: s.wins,
+    games: s.games,
     balance: s.balance,
     isMe: s.team == 0,
   );
@@ -472,19 +473,18 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
             header: aiGroupName(g),
             footer: g == t.groupCount - 1
                 ? 'Em dourado, quem segue para o mata-mata: os dois primeiros '
-                      'de cada grupo. J jogos · V vitórias · D derrotas · '
-                      'ST saldo de tentos. Empate: confronto direto, depois o saldo.'
+                      'de cada grupo. ${standingsLegend(series: t.matches.first.bestOf > 1)}'
                 : null,
             qualify: 2,
+            series: t.matches.first.bestOf > 1,
             lines: [for (final s in t.groupStandings(g)) _line(t, s)],
           ),
       if (t.format == AiTournamentFormat.roundRobin)
         StandingsTable(
           header: 'Classificação',
-          footer:
-              'J jogos · V vitórias · D derrotas · ST saldo de tentos. '
-              'Vitórias primeiro; no empate, o confronto direto e depois o saldo.',
+          footer: standingsLegend(series: t.matches.first.bestOf > 1),
           medals: true,
+          series: t.matches.first.bestOf > 1,
           lines: [for (final s in t.standings) _line(t, s)],
         ),
       for (final group in _groups(t))

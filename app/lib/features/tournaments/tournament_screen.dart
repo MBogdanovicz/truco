@@ -381,6 +381,7 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
     name: r.team.label,
     played: r.played,
     wins: r.wins,
+    games: r.gameBalance,
     balance: r.balance,
     isMe: r.team.has(_me),
   );
@@ -397,10 +398,9 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
       out.add(
         StandingsTable(
           header: 'Classificação',
-          footer:
-              'J jogos · V vitórias · D derrotas · ST saldo de tentos. '
-              'Vitórias primeiro; no empate, o confronto direto e depois o saldo.',
+          footer: standingsLegend(series: t.bestOf > 1),
           medals: true,
+          series: t.bestOf > 1,
           lines: [for (final r in table) _line(r)],
         ),
       );
@@ -422,10 +422,10 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
             header: groupName(g),
             footer: g == groups.last
                 ? 'Em dourado, quem vai para o mata-mata: os dois primeiros '
-                      'de cada grupo. J jogos · V vitórias · D derrotas · '
-                      'ST saldo de tentos. Empate: confronto direto, depois o saldo.'
+                      'de cada grupo. ${standingsLegend(series: t.bestOf > 1)}'
                 : null,
             qualify: 2,
+            series: t.bestOf > 1,
             lines: [for (final r in table) _line(r)],
           ),
         );

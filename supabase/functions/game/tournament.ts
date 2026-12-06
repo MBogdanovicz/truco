@@ -307,10 +307,14 @@ export function cupKnockout(tables: string[][]): [string | null, string | null][
   return out;
 }
 
-/** Round robin standings: wins; among teams level on wins, the games
- * between them (confronto direto), then tento balance, then tentos made. */
+/** Round robin standings: series won; then the balance of games in the
+ * series (a 2 × 0 counts more than a 2 × 1); among teams still level, the
+ * series between them (confronto direto); then tento balance, then tentos
+ * made. With single games the game balance follows the wins. */
 export function standings(teams: string[], matches: Match[]) {
-  const rows = new Map(teams.map((t) => [t, { team: t, played: 0, wins: 0, pf: 0, pa: 0 }]));
+  const rows = new Map(
+    teams.map((t) => [t, { team: t, played: 0, wins: 0, gf: 0, ga: 0, pf: 0, pa: 0 }]),
+  );
   for (const m of matches) {
     if (m.status !== "done" || !m.team_a || !m.team_b) continue;
     const a = rows.get(m.team_a);
@@ -320,16 +324,24 @@ export function standings(teams: string[], matches: Match[]) {
     b.played++;
     if (m.winner === m.team_a) a.wins++;
     if (m.winner === m.team_b) b.wins++;
+    a.gf += m.games_a ?? 0;
+    a.ga += m.games_b ?? 0;
+    b.gf += m.games_b ?? 0;
+    b.ga += m.games_a ?? 0;
     a.pf += m.score_a ?? 0;
     a.pa += m.score_b ?? 0;
     b.pf += m.score_b ?? 0;
     b.pa += m.score_a ?? 0;
   }
   const all = [...rows.values()];
-  // Wins among the teams level on wins with this one.
+  type Row = (typeof all)[number];
+  const games = (r: Row) => r.gf - r.ga;
+  // Series won among the teams level with this one so far.
   const direct = new Map<string, number>();
   for (const r of all) {
-    const level = new Set(all.filter((o) => o.wins === r.wins).map((o) => o.team));
+    const level = new Set(
+      all.filter((o) => o.wins === r.wins && games(o) === games(r)).map((o) => o.team),
+    );
     direct.set(
       r.team,
       matches.filter((m) =>
@@ -339,7 +351,8 @@ export function standings(teams: string[], matches: Match[]) {
     );
   }
   return all.sort((x, y) =>
-    y.wins - x.wins || direct.get(y.team)! - direct.get(x.team)! ||
+    y.wins - x.wins || games(y) - games(x) ||
+    direct.get(y.team)! - direct.get(x.team)! ||
     (y.pf - y.pa) - (x.pf - x.pa) || y.pf - x.pf
   );
 }

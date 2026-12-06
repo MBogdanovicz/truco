@@ -292,12 +292,18 @@ class StandingRow {
   int wins = 0;
   int pointsFor = 0;
   int pointsAgainst = 0;
+
+  /// Games won and lost inside the series.
+  int gamesFor = 0;
+  int gamesAgainst = 0;
   int get losses => played - wins;
+  int get gameBalance => gamesFor - gamesAgainst;
   int get balance => pointsFor - pointsAgainst;
 }
 
-/// Wins; among teams level on wins, the games between them (confronto
-/// direto), then tento balance, then tentos made (as the server decides).
+/// Series won; then the balance of games in the series (2 × 0 beats
+/// 2 × 1); among teams still level, the series between them (confronto
+/// direto); then tento balance, then tentos made (as the server decides).
 List<StandingRow> standingsOf(
   List<TournamentTeam> teams,
   List<TournamentMatch> matches,
@@ -312,6 +318,10 @@ List<StandingRow> standingsOf(
     b.played++;
     if (m.winner == m.teamA) a.wins++;
     if (m.winner == m.teamB) b.wins++;
+    a.gamesFor += m.gamesA;
+    a.gamesAgainst += m.gamesB;
+    b.gamesFor += m.gamesB;
+    b.gamesAgainst += m.gamesA;
     a.pointsFor += m.scoreA ?? 0;
     a.pointsAgainst += m.scoreB ?? 0;
     b.pointsFor += m.scoreB ?? 0;
@@ -323,7 +333,7 @@ List<StandingRow> standingsOf(
       r.team.id: () {
         final level = {
           for (final o in all)
-            if (o.wins == r.wins) o.team.id,
+            if (o.wins == r.wins && o.gameBalance == r.gameBalance) o.team.id,
         };
         return matches
             .where(
@@ -340,6 +350,8 @@ List<StandingRow> standingsOf(
   return all..sort(
     (x, y) => y.wins != x.wins
         ? y.wins - x.wins
+        : y.gameBalance != x.gameBalance
+        ? y.gameBalance - x.gameBalance
         : direct[y.team.id] != direct[x.team.id]
         ? direct[y.team.id]! - direct[x.team.id]!
         : y.balance != x.balance
