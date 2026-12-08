@@ -184,5 +184,6 @@ const releaseNotes = <ReleaseNote>[
     'O computador não chama o jogo só com o gato ou a copas.',
     'As cartas jogadas não cobrem mais a vira. Tocando no monte, ele fica '
         'por cima das cartas até o fim da rodada.',
+    'As cartas agora são distribuídas do monte, uma a uma, a cada mão.',
   ]),
 ];

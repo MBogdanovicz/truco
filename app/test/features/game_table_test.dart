@@ -185,6 +185,8 @@ void main() {
       ),
     );
     await tester.pumpWidget(table());
+    // The cards are dealt first.
+    await tester.pump(const Duration(seconds: 1));
     final partner = session.game.handOf(2);
     expect(find.byKey(ValueKey('shown-${partner.first.id}')), findsNothing);
     session.game.apply(const Raise(3));

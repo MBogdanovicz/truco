@@ -188,8 +188,68 @@ class GameTable extends StatefulWidget {
   State<GameTable> createState() => _GameTableState();
 }
 
-class _GameTableState extends State<GameTable> {
+class _GameTableState extends State<GameTable>
+    with SingleTickerProviderStateMixin {
   bool _cover = false;
+
+  /// Dealing a new hand: the cards fly from the deck to each seat, one at a
+  /// time, starting after the dealer. Short enough to end before the first
+  /// computer plays.
+  late final AnimationController _deal = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+    value: 1,
+  )..addListener(_onDeal);
+  static const _dealStagger = 0.0625, _dealFlight = 0.28;
+  int _dealtSoFar = 12;
+
+  /// The seat the [i]th card dealt goes to (one each, three times round).
+  int _dealSeat(int i) => (v.dealer + 1 + i) % 4;
+  double _dealStart(int i) => i * _dealStagger;
+
+  int get _dealtNow => _deal.isAnimating
+      ? [
+          for (var i = 0; i < 12; i++)
+            if (_dealStart(i) + _dealFlight <= _deal.value) i,
+        ].length
+      : 12;
+
+  /// Cards that reached [seat] so far (3 when not dealing).
+  int _dealtTo(int seat) {
+    if (!_deal.isAnimating) return 3;
+    final n = _dealtNow;
+    return [
+      for (var i = 0; i < n; i++)
+        if (_dealSeat(i) == seat) i,
+    ].length;
+  }
+
+  void _onDeal() {
+    final n = _dealtNow;
+    if (n != _dealtSoFar) setState(() => _dealtSoFar = n);
+  }
+
+  void _startDeal() {
+    if (WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      return;
+    }
+    _dealtSoFar = 0;
+    _deal.forward(from: 0).whenComplete(() {
+      if (mounted) setState(() => _dealtSoFar = 12);
+    });
+  }
+
+  /// A hand just dealt: nothing played or called yet.
+  bool get _freshHand =>
+      v.phase != GamePhase.gameOver &&
+      v.phase != GamePhase.handOver &&
+      v.rounds.isEmpty &&
+      v.currentPlays.isEmpty &&
+      v.handCounts.every((c) => c == 3);
 
   /// The round in which the viewer tapped the deck to bring it above the cards played.
   String? _pileUpFor;
@@ -218,12 +278,16 @@ class _GameTableState extends State<GameTable> {
     _checkShout();
     // Opened on a finished game: nothing to wait for.
     _endReady = v.phase == GamePhase.gameOver;
+    if (_freshHand) _startDeal();
   }
 
   @override
   void didUpdateWidget(GameTable old) {
     super.didUpdateWidget(old);
     _checkShout();
+    if (v.handNumber != old.model.view.handNumber && _freshHand) {
+      _startDeal();
+    }
     final over = v.phase == GamePhase.gameOver;
     final wasOver = old.model.view.phase == GamePhase.gameOver;
     if (over && !wasOver) {
@@ -240,6 +304,7 @@ class _GameTableState extends State<GameTable> {
 
   @override
   void dispose() {
+    _deal.dispose();
     _endTimer?.cancel();
     super.dispose();
   }
@@ -402,6 +467,7 @@ class _GameTableState extends State<GameTable> {
         Widget badge(int position) {
           final seat = seatAt(position);
           return _SeatBadge(
+            dealt: _dealtTo(seat),
             model: m,
             seat: seat,
             position: position,
@@ -445,7 +511,8 @@ class _GameTableState extends State<GameTable> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: _DeckPile(
-                vira: v.vira,
+                // Turned up once the cards are dealt.
+                vira: _deal.isAnimating ? null : v.vira,
                 width: cw * 0.85,
                 handValue: v.handValue,
               ),
@@ -454,9 +521,17 @@ class _GameTableState extends State<GameTable> {
         );
 
         return Stack(
+          clipBehavior: Clip.none,
           children: [
             CustomMultiChildLayout(
-              delegate: _TableLayout(cardWidth: cw),
+              delegate: _TableLayout(
+                cardWidth: cw,
+                deal: _deal,
+                dealt: [
+                  for (var i = 0; i < 12; i++)
+                    (pos(_dealSeat(i)), _dealStart(i), _dealFlight),
+                ],
+              ),
               children: [
                 for (var p = 0; p < 4; p++)
                   LayoutId(id: _Spot.values[p], child: badge(p)),
@@ -464,6 +539,7 @@ class _GameTableState extends State<GameTable> {
                 for (final p in plays)
                   LayoutId(id: _Spot.values[4 + pos(p.seat)], child: play(p)),
                 if (pileUp) pile,
+                if (_deal.isAnimating) ..._dealing(small),
               ],
             ),
             Positioned(
@@ -512,6 +588,34 @@ class _GameTableState extends State<GameTable> {
       },
     );
   }
+
+  /// The cards in the air while dealing, flying from the deck to each
+  /// seat (the viewer's go down to the hand, below the table); placed by
+  /// [_TableLayout].
+  List<Widget> _dealing(double width) => [
+    for (var i = 0; i < 12; i++)
+      // Not landed yet (the ones still to leave show nothing).
+      if (_deal.value < _dealStart(i) + _dealFlight)
+        LayoutId(
+          id: 'deal$i',
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _deal,
+              builder: (context, child) => _deal.value < _dealStart(i)
+                  ? const SizedBox.shrink()
+                  : Transform.rotate(
+                      angle:
+                          (1 -
+                              ((_deal.value - _dealStart(i)) / _dealFlight)
+                                  .clamp(0.0, 1.0)) *
+                          (i.isEven ? 0.6 : -0.6),
+                      child: child,
+                    ),
+              child: CardBack(width: width),
+            ),
+          ),
+        ),
+  ];
 
   int? _activeSeat() => switch (v.phase) {
     GamePhase.playing => v.turn,
@@ -796,7 +900,7 @@ class _GameTableState extends State<GameTable> {
             .clamp(56.0, 104.0)
             .clamp(0.0, screenH * 0.105)
             .toDouble();
-        final count = v.handCounts[v.me];
+        final count = min(v.handCounts[v.me], _dealtTo(v.me));
         return Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
           child: SizedBox(
@@ -1062,6 +1166,7 @@ class _ScorePill extends StatelessWidget {
 
 class _SeatBadge extends StatelessWidget {
   const _SeatBadge({
+    this.dealt = 3,
     required this.model,
     required this.seat,
     required this.position,
@@ -1072,6 +1177,9 @@ class _SeatBadge extends StatelessWidget {
 
   final GameTableModel model;
   final int seat;
+
+  /// Cards that reached this seat while dealing (3 once dealt).
+  final int dealt;
 
   /// 0 bottom (viewer), 1 right, 2 top (partner), 3 left.
   final int position;
@@ -1092,12 +1200,14 @@ class _SeatBadge extends StatelessWidget {
     // cards we may see, face up in their hand.
     final showedAll = v.shown[seat];
     final shown =
-        showedAll ?? (position == 2 ? (v.partnerHand ?? const []) : const []);
+        (showedAll ?? (position == 2 ? (v.partnerHand ?? const []) : const []))
+            .take(dealt)
+            .toList();
     final big =
         showedAll != null ||
         (shown.isNotEmpty &&
             (v.partnerShownForRaise || v.phase == GamePhase.decision));
-    final hidden = max(0, v.handCounts[seat] - shown.length);
+    final hidden = max(0, min(v.handCounts[seat], dealt) - shown.length);
     final persona = model.personas ? personaNamed(model.names[seat]) : null;
     final badge = Container(
       padding: const EdgeInsets.fromLTRB(10, 3, 4, 3),
@@ -1292,17 +1402,29 @@ enum _Spot { seat0, seat1, seat2, seat3, play0, play1, play2, play3, deck }
 /// between the top and bottom badges, and the deck between those two
 /// cards, smaller when it must be, so a card played never covers the vira.
 class _TableLayout extends MultiChildLayoutDelegate {
-  _TableLayout({required this.cardWidth});
+  _TableLayout({
+    required this.cardWidth,
+    required this.deal,
+    this.dealt = const [],
+  }) : super(relayout: deal);
 
   final double cardWidth;
+
+  /// Dealing: how far along, and for each card dealt, the position of the
+  /// seat it goes to and when it leaves and how long it flies (fractions
+  /// of [deal]).
+  final Animation<double> deal;
+  final List<(int, double, double)> dealt;
 
   @override
   void performLayout(Size size) {
     final loose = BoxConstraints.loose(size);
+    final seats = <int, Rect>{};
     Size seat(_Spot id, Offset Function(Size s) at) {
       if (!hasChild(id)) return Size.zero;
       final s = layoutChild(id, loose);
       positionChild(id, at(s));
+      seats[id.index] = at(s) & s;
       return s;
     }
 
@@ -1370,12 +1492,28 @@ class _TableLayout extends MultiChildLayoutDelegate {
     place(_Spot.play0, Offset(cx, bottomPlay));
     place(_Spot.play1, Offset(sideX(0.78), middle - ch / 2));
     place(_Spot.play3, Offset(sideX(-0.78), middle - ch / 2));
-    if (hasChild(_Spot.deck)) {
+    final deckAt = beside
+        ? Offset(cx - 6 - deck.width, middle - deck.height / 2)
+        : Offset((size.width - deck.width) / 2, y0 + ch + gap);
+    if (hasChild(_Spot.deck)) positionChild(_Spot.deck, deckAt);
+
+    // The cards being dealt: from the deck (its upper part, the pile) to
+    // the cards over each name, or down to the viewer's hand.
+    final from = deckAt + Offset(deck.width / 2, deck.height * 0.38);
+    for (var i = 0; i < dealt.length; i++) {
+      if (!hasChild('deal$i')) continue;
+      final (p, start, flight) = dealt[i];
+      final card = layoutChild('deal$i', loose);
+      final seat = seats[p];
+      final to = p == 0 || seat == null
+          ? Offset(size.width / 2, size.height + 60)
+          : Offset(seat.center.dx, seat.top + seat.height * 0.3);
+      final t = Curves.easeOut.transform(
+        ((deal.value - start) / flight).clamp(0.0, 1.0),
+      );
       positionChild(
-        _Spot.deck,
-        beside
-            ? Offset(cx - 6 - deck.width, middle - deck.height / 2)
-            : Offset((size.width - deck.width) / 2, y0 + ch + gap),
+        'deal$i',
+        Offset.lerp(from, to, t)! - Offset(card.width / 2, card.height / 2),
       );
     }
   }
