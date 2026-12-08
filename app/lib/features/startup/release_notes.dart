@@ -182,7 +182,7 @@ const releaseNotes = <ReleaseNote>[
     'No empate em vitórias, o confronto direto desempata a classificação.',
     '12 × 0 elimina também na Copa, valendo no mata-mata.',
     'O computador não chama o jogo só com o gato ou a copas.',
-    'As cartas jogadas não cobrem mais a vira. Toque no monte para ver a '
-        'vira por cima até o fim da rodada.',
+    'As cartas jogadas não cobrem mais a vira. Tocando no monte, ele fica '
+        'por cima das cartas até o fim da rodada.',
   ]),
 ];

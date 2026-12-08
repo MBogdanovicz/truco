@@ -191,8 +191,8 @@ class GameTable extends StatefulWidget {
 class _GameTableState extends State<GameTable> {
   bool _cover = false;
 
-  /// The round in which the viewer tapped the deck to see the vira on top.
-  String? _viraUpFor;
+  /// The round in which the viewer tapped the deck to bring it above the cards played.
+  String? _pileUpFor;
   String get _roundKey => '${v.handNumber}-${v.rounds.length}';
 
   /// The comic balloon being shown, if any.
@@ -430,9 +430,10 @@ class _GameTableState extends State<GameTable> {
                 dimmed: lastRound != null && lastRound.topSeat != p.seat,
               );
 
-        // Tapped, the vira comes out from under the deck and above the
-        // cards played, until the round ends.
-        final viraUp = _viraUpFor == _roundKey && v.vira != null;
+        // Tapped, the whole pile (the vira always under the deck, never
+        // to be taken for a card played) comes above the cards played,
+        // until the round ends.
+        final pileUp = _pileUpFor == _roundKey && v.vira != null;
         final pile = LayoutId(
           id: _Spot.deck,
           child: GestureDetector(
@@ -440,14 +441,13 @@ class _GameTableState extends State<GameTable> {
             behavior: HitTestBehavior.opaque,
             onTap: v.vira == null
                 ? null
-                : () => setState(() => _viraUpFor = viraUp ? null : _roundKey),
+                : () => setState(() => _pileUpFor = pileUp ? null : _roundKey),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: _DeckPile(
                 vira: v.vira,
                 width: cw * 0.85,
                 handValue: v.handValue,
-                viraUp: viraUp,
               ),
             ),
           ),
@@ -460,10 +460,10 @@ class _GameTableState extends State<GameTable> {
               children: [
                 for (var p = 0; p < 4; p++)
                   LayoutId(id: _Spot.values[p], child: badge(p)),
-                if (!viraUp) pile,
+                if (!pileUp) pile,
                 for (final p in plays)
                   LayoutId(id: _Spot.values[4 + pos(p.seat)], child: play(p)),
-                if (viraUp) pile,
+                if (pileUp) pile,
               ],
             ),
             Positioned(
@@ -1386,19 +1386,16 @@ class _TableLayout extends MultiChildLayoutDelegate {
 
 /// The middle of the table, as in a real game: the vira face up with the
 /// rest of the deck across it, and what the hand is worth right below.
-/// Tapped ([viraUp]), the vira lies on top of the deck.
 class _DeckPile extends StatelessWidget {
   const _DeckPile({
     required this.vira,
     required this.width,
     required this.handValue,
-    this.viraUp = false,
   });
 
   final deck.Card? vira;
   final double width;
   final int handValue;
-  final bool viraUp;
 
   @override
   Widget build(BuildContext context) {
@@ -1420,7 +1417,7 @@ class _DeckPile extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              if (!viraUp) ?viraCard,
+              ?viraCard,
               // The deck, a few cards thick, lying across the vira.
               for (var i = 2; i >= 0; i--)
                 Transform.translate(
@@ -1431,7 +1428,6 @@ class _DeckPile extends StatelessWidget {
                     child: CardBack(width: width),
                   ),
                 ),
-              if (viraUp) ?viraCard,
             ],
           ),
         ),
