@@ -73,7 +73,7 @@ const personas = <Persona>[
     'Seu Lúcio',
     AiLevel.hard,
     'calculista, quase nunca passa facão',
-    BotStyle(raise: 0.03, facao: 0.2),
+    BotStyle(raise: 0.03, facao: 0.2, reraise: 0.05),
   ),
   Persona(
     'Valdo',

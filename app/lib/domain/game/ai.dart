@@ -155,14 +155,17 @@ class TrucoBot {
     final pending = v.pending!;
     final current = v.rules.stakes[v.stakeLevel];
     final asked = v.rules.stakes[pending.toLevel];
-    // A raise says the other team likes its cards (the hard bot already
-    // weighs that in its simulation).
-    // A re-raise over our own call ("seis!" after our truco) is rarely a
-    // facão: the risk is too big. Weigh it as real strength.
+    // A raise says the other team likes its cards; a raise over our own
+    // call ("seis!" after our truco) is rarely a facão: the risk is too
+    // big. The hard bot weighs both in its simulation (and still takes a
+    // little off a re-raise); the medium one takes a bit off for each.
     final reraise = pending.toLevel >= 2;
+    final theirs = opponentRaises(v);
     final p =
         winProbability(v, samples: _samples) -
-        (level == AiLevel.hard ? (reraise ? 0.12 : 0) : 0.08) -
+        (level == AiLevel.hard
+            ? (reraise ? 0.06 : 0)
+            : 0.08 + 0.1 * theirs.reraises) -
         style.run +
         _adviceShift(v);
     final opp = v.scoreOf(v.team.other);
@@ -431,6 +434,27 @@ class TrucoBot {
 
   // --------------------------------------------------------- simulation --
 
+  /// The other team's raises in this hand: whether they called the truco,
+  /// and how many times they raised over a call of ours. Raises alternate
+  /// between the teams, so theirs are every other level down from their
+  /// last one.
+  static ({bool truco, int reraises}) opponentRaises(PlayerView v) {
+    final p = v.pending;
+    final int top;
+    if (p != null && p.team == v.team.other) {
+      top = p.toLevel;
+    } else if (v.lastRaiser == v.team.other) {
+      top = v.stakeLevel;
+    } else if (v.lastRaiser == v.team) {
+      top = v.stakeLevel - 1;
+    } else {
+      top = 0;
+    }
+    if (top <= 0) return (truco: false, reraises: 0);
+    final truco = top.isOdd;
+    return (truco: truco, reraises: (top + 1) ~/ 2 - (truco ? 1 : 0));
+  }
+
   /// Chance that this seat's team wins the current hand, estimated by
   /// dealing the unknown cards at random [samples] times and playing the
   /// rest of the hand out with [heuristicPick] for everyone.
@@ -458,6 +482,19 @@ class TrucoBot {
         (v.pending?.team == v.team.other || v.lastRaiser == v.team.other);
     final raiser = v.pending?.team == v.team.other ? v.pending!.seat : null;
     final raiseWeight = raiser == null ? 1.8 : (raiseWeights?[raiser] ?? 1.8);
+    // A truco says they like their cards, as much as that player's trucos
+    // usually mean. A raise over ours (seis on our truco, doze on our nove)
+    // says a lot more: they have seen the risk, and only a player who calls
+    // at random (an easy computer) makes one without the cards; and it
+    // speaks of manilhas more than of 2s and 3s.
+    final (:truco, :reraises) = oppRaised
+        ? opponentRaises(v)
+        : (truco: false, reraises: 0);
+    final overWeight = raiseWeight > 1 ? max(raiseWeight, 1.8) : raiseWeight;
+    final goodWeight =
+        (truco ? raiseWeight : 1) * pow(overWeight, reraises).toDouble();
+    final manilhaWeight =
+        (truco ? raiseWeight : 1) * pow(overWeight, 2 * reraises).toDouble();
     var wins = 0.0, total = 0.0;
     for (var i = 0; i < samples; i++) {
       pool.shuffle(deals);
@@ -481,7 +518,11 @@ class TrucoBot {
       if (oppRaised) {
         for (final s in [nextSeat(v.seat), nextSeat(partner)]) {
           for (final str in hands[s]) {
-            if (str >= 8) weight *= raiseWeight;
+            if (str >= 10) {
+              weight *= manilhaWeight;
+            } else if (str >= 8) {
+              weight *= goodWeight;
+            }
           }
         }
       }

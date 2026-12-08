@@ -146,4 +146,39 @@ void main() {
       }
     }
   });
+
+  test('a seis over our truco is real strength: Seu Lúcio, with a 3 and '
+      'the partner\'s copas, accepts it but never asks nove; the medium '
+      'level neither', () {
+    final g = _hand('lucio_raises_to_nine');
+    final start = g.handStarts.last;
+    // Juca Facão (seat 3) raised seis over Seu Lúcio's truco.
+    final k = g.log.indexWhere(
+      (e) => e['t'] == 'raise' && e['s'] == 2,
+      start + 2,
+    );
+    final v = g.session(k).game.viewFor(2);
+    expect(v.pending!.toLevel, 2);
+    // Seat 1 is Tonho (easy), seat 3 Juca Facão, who passes lots of facão.
+    const weights = [1.8, 1.0, 1.8, 1.35];
+    for (final level in [AiLevel.hard, AiLevel.medium]) {
+      var raised = 0, folded = 0;
+      for (var seed = 0; seed < 100; seed++) {
+        final a = TrucoBot(
+          level,
+          random: Random(seed),
+          style: personaNamed('Seu Lúcio')!.style,
+          raiseWeights: weights,
+        ).decide(v);
+        if (a is Raise) raised++;
+        if (a is Fold) folded++;
+      }
+      expect(
+        raised,
+        lessThanOrEqualTo(level == AiLevel.hard ? 0 : 5),
+        reason: '$level',
+      );
+      expect(folded, lessThan(20), reason: '$level');
+    }
+  });
 }
