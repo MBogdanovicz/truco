@@ -117,6 +117,16 @@ void main() {
           await tester.tap(find.text('Revanche'));
           await tester.pump();
           expect(ctrl.session!.game.phase, isNot(GamePhase.gameOver));
+          // The new game's cards are dealt: none in the hand at first.
+          await tester.pump(const Duration(milliseconds: 1));
+          Finder myCards() => find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('my-card-'),
+          );
+          expect(myCards(), findsNothing);
+          await tester.pump(const Duration(seconds: 1));
+          expect(myCards(), findsNWidgets(3));
           ctrl.quit();
           await tester.pumpAndSettle();
           // The hand history writes a moment after the last move.

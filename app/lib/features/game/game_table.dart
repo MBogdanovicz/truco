@@ -285,7 +285,14 @@ class _GameTableState extends State<GameTable>
   void didUpdateWidget(GameTable old) {
     super.didUpdateWidget(old);
     _checkShout();
-    if (v.handNumber != old.model.view.handNumber && _freshHand) {
+    // A new hand, or a new game (a rematch may start at the same hand
+    // number the last game ended on).
+    final was = old.model.view;
+    if (_freshHand &&
+        (v.handNumber != was.handNumber ||
+            was.phase == GamePhase.gameOver ||
+            was.rounds.isNotEmpty ||
+            was.currentPlays.isNotEmpty)) {
       _startDeal();
     }
     final over = v.phase == GamePhase.gameOver;
