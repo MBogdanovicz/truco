@@ -191,6 +191,10 @@ class GameTable extends StatefulWidget {
 class _GameTableState extends State<GameTable> {
   bool _cover = false;
 
+  /// The round in which the viewer tapped the deck to see the vira on top.
+  String? _viraUpFor;
+  String get _roundKey => '${v.handNumber}-${v.rounds.length}';
+
   /// The comic balloon being shown, if any.
   String? _shout;
   int _shoutId = 0;
@@ -395,88 +399,77 @@ class _GameTableState extends State<GameTable> {
         final cw = (c.maxWidth / 6).clamp(44.0, 88.0).toDouble();
         final small = (cw * 0.42).clamp(20.0, 34.0).toDouble();
         final active = _activeSeat();
-        Alignment playSpot(int seat) => switch (pos(seat)) {
-          // Lower than the middle: the partner's badge on top may show
-          // their cards, and the viewer's badge below is just a name.
-          0 => const Alignment(0, 0.8),
-          1 => const Alignment(0.78, 0.08),
-          2 => const Alignment(0, -0.58),
-          _ => const Alignment(-0.78, 0.08),
-        };
-        Widget badge(int position, Alignment at) {
+        Widget badge(int position) {
           final seat = seatAt(position);
-          return Align(
-            alignment: at,
-            child: _SeatBadge(
-              model: m,
-              seat: seat,
-              position: position,
-              active: active == seat,
-              backWidth: small,
-              revealWidth: cw * 0.7,
-            ),
+          return _SeatBadge(
+            model: m,
+            seat: seat,
+            position: position,
+            active: active == seat,
+            backWidth: small,
+            revealWidth: cw * 0.7,
           );
         }
 
-        return Stack(
-          children: [
-            badge(2, const Alignment(0, -1)),
-            badge(1, const Alignment(1, -0.42)),
-            badge(3, const Alignment(-1, -0.42)),
-            badge(0, const Alignment(0, 1)),
-            Align(
-              alignment: const Alignment(0, 0.06),
+        Widget play(PlayView p) => p.card == null
+            ? CardBack(width: cw)
+            : p.covered
+            ? _CoveredPlay(
+                key: ValueKey('cov-${v.handNumber}-${p.card!.id}'),
+                card: p.card!,
+                width: cw,
+              )
+            : PlayingCardView(
+                card: p.card!,
+                width: cw,
+                manilha: v.rules.isManilha(p.card!, vira: v.vira),
+                highlighted:
+                    lastRound != null &&
+                    !lastRound.tied &&
+                    lastRound.topSeat == p.seat,
+                dimmed: lastRound != null && lastRound.topSeat != p.seat,
+              );
+
+        // Tapped, the vira comes out from under the deck and above the
+        // cards played, until the round ends.
+        final viraUp = _viraUpFor == _roundKey && v.vira != null;
+        final pile = LayoutId(
+          id: _Spot.deck,
+          child: GestureDetector(
+            key: const ValueKey('deck-pile'),
+            behavior: HitTestBehavior.opaque,
+            onTap: v.vira == null
+                ? null
+                : () => setState(() => _viraUpFor = viraUp ? null : _roundKey),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
               child: _DeckPile(
                 vira: v.vira,
                 width: cw * 0.85,
                 handValue: v.handValue,
+                viraUp: viraUp,
               ),
+            ),
+          ),
+        );
+
+        return Stack(
+          children: [
+            CustomMultiChildLayout(
+              delegate: _TableLayout(cardWidth: cw),
+              children: [
+                for (var p = 0; p < 4; p++)
+                  LayoutId(id: _Spot.values[p], child: badge(p)),
+                if (!viraUp) pile,
+                for (final p in plays)
+                  LayoutId(id: _Spot.values[4 + pos(p.seat)], child: play(p)),
+                if (viraUp) pile,
+              ],
             ),
             Positioned(
               right: 10,
               top: 10,
               child: _RoundDots(rounds: v.rounds, myTeam: v.team),
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: cw * 0.9,
-                vertical: cw * 0.55,
-              ),
-              child: Stack(
-                children: [
-                  for (final p in plays)
-                    Align(
-                      alignment: playSpot(p.seat),
-                      child: p.card == null
-                          ? CardBack(width: cw)
-                          : p.covered
-                          ? _CoveredPlay(
-                              key: ValueKey(
-                                'cov-${v.handNumber}-${p.card!.id}',
-                              ),
-                              card: p.card!,
-                              width: cw,
-                            )
-                          : Opacity(
-                              opacity: p.covered ? 0.6 : 1,
-                              child: PlayingCardView(
-                                card: p.card!,
-                                width: cw,
-                                manilha:
-                                    !p.covered &&
-                                    v.rules.isManilha(p.card!, vira: v.vira),
-                                highlighted:
-                                    lastRound != null &&
-                                    !lastRound.tied &&
-                                    lastRound.topSeat == p.seat,
-                                dimmed:
-                                    lastRound != null &&
-                                    lastRound.topSeat != p.seat,
-                              ),
-                            ),
-                    ),
-                ],
-              ),
             ),
             if (_shout != null)
               Align(
@@ -797,9 +790,11 @@ class _GameTableState extends State<GameTable> {
     return LayoutBuilder(
       builder: (context, c) {
         final screenH = MediaQuery.sizeOf(context).height;
-        final cw = (c.maxWidth / 4.0)
-            .clamp(56.0, 110.0)
-            .clamp(0.0, screenH * 0.12)
+        // A bit smaller than the room allows, to leave the table room for
+        // the cards played and the deck between them.
+        final cw = (c.maxWidth / 4.4)
+            .clamp(56.0, 104.0)
+            .clamp(0.0, screenH * 0.105)
             .toDouble();
         final count = v.handCounts[v.me];
         return Padding(
@@ -1289,23 +1284,133 @@ class _PulledCardsState extends State<_PulledCards>
   );
 }
 
+/// Where things go on the table: the seats' badges (0 bottom, 1 right,
+/// 2 top, 3 left), the cards they played, and the deck with the vira.
+enum _Spot { seat0, seat1, seat2, seat3, play0, play1, play2, play3, deck }
+
+/// Lays the table out from what the seats take up: the cards played sit
+/// between the top and bottom badges, and the deck between those two
+/// cards, smaller when it must be, so a card played never covers the vira.
+class _TableLayout extends MultiChildLayoutDelegate {
+  _TableLayout({required this.cardWidth});
+
+  final double cardWidth;
+
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints.loose(size);
+    Size seat(_Spot id, Offset Function(Size s) at) {
+      if (!hasChild(id)) return Size.zero;
+      final s = layoutChild(id, loose);
+      positionChild(id, at(s));
+      return s;
+    }
+
+    final top = seat(_Spot.seat2, (s) => Offset((size.width - s.width) / 2, 0));
+    final bottom = seat(
+      _Spot.seat0,
+      (s) => Offset((size.width - s.width) / 2, size.height - s.height),
+    );
+    // The sides a bit above the middle, as before.
+    seat(
+      _Spot.seat1,
+      (s) => Offset(size.width - s.width, (size.height - s.height) * 0.29),
+    );
+    seat(_Spot.seat3, (s) => Offset(0, (size.height - s.height) * 0.29));
+
+    final cw = cardWidth, ch = cardWidth / cardAspect;
+    final bandTop = top.height, bandBottom = size.height - bottom.height;
+    final band = max(0.0, bandBottom - bandTop);
+
+    // The deck as it would be (the pile, a square as tall as its cards,
+    // and the hand's value under it), or smaller, down to about half.
+    final deckFull = hasChild(_Spot.deck)
+        ? cw * 0.85 / cardAspect + 8 + 30
+        : 0.0;
+    final room = band - 2 * ch - 8;
+    final cx = (size.width - cw) / 2;
+    final pad = cw * 0.9;
+    double sideX(double align) =>
+        pad + (size.width - 2 * pad - cw) * (align + 1) / 2;
+    // Too short for the deck between the cards (a wide screen with the
+    // professor's comment open): beside them, if it fits there whole.
+    final besideW = cx - (sideX(-0.78) + cw) - 12;
+    final beside =
+        room < deckFull &&
+        besideW >= max(cw * 0.85 / cardAspect, 120.0) &&
+        band >= deckFull;
+    final deck = hasChild(_Spot.deck)
+        ? layoutChild(
+            _Spot.deck,
+            BoxConstraints.loose(
+              beside
+                  ? Size(besideW, deckFull)
+                  : Size(size.width, max(deckFull * 0.55, min(room, deckFull))),
+            ),
+          )
+        : Size.zero;
+    final deckH = beside ? 0.0 : deck.height;
+    // Space left over goes between the cards and the deck (not too much,
+    // so the cards stay together), the rest above and below.
+    final spare = max(0.0, band - 2 * ch - deckH);
+    final gap = min(spare / (beside ? 3 : 4), ch * 0.3);
+    final cluster = 2 * ch + deckH + (beside ? 1 : 2) * gap;
+    final y0 = bandTop + max(0.0, (band - cluster) / 2);
+    final topPlay = y0;
+    final bottomPlay = y0 + cluster - ch;
+    final middle = y0 + cluster / 2;
+
+    void place(_Spot id, Offset at) {
+      if (!hasChild(id)) return;
+      layoutChild(id, BoxConstraints.tight(Size(cw, ch)));
+      positionChild(id, at);
+    }
+
+    place(_Spot.play2, Offset(cx, topPlay));
+    place(_Spot.play0, Offset(cx, bottomPlay));
+    place(_Spot.play1, Offset(sideX(0.78), middle - ch / 2));
+    place(_Spot.play3, Offset(sideX(-0.78), middle - ch / 2));
+    if (hasChild(_Spot.deck)) {
+      positionChild(
+        _Spot.deck,
+        beside
+            ? Offset(cx - 6 - deck.width, middle - deck.height / 2)
+            : Offset((size.width - deck.width) / 2, y0 + ch + gap),
+      );
+    }
+  }
+
+  @override
+  bool shouldRelayout(_TableLayout old) => old.cardWidth != cardWidth;
+}
+
 /// The middle of the table, as in a real game: the vira face up with the
 /// rest of the deck across it, and what the hand is worth right below.
+/// Tapped ([viraUp]), the vira lies on top of the deck.
 class _DeckPile extends StatelessWidget {
   const _DeckPile({
     required this.vira,
     required this.width,
     required this.handValue,
+    this.viraUp = false,
   });
 
   final deck.Card? vira;
   final double width;
   final int handValue;
+  final bool viraUp;
 
   @override
   Widget build(BuildContext context) {
     final height = width / cardAspect;
     final raised = handValue > 1;
+    final viraCard = vira == null
+        ? null
+        : PlayingCardView(
+            key: const ValueKey('vira'),
+            card: vira!,
+            width: width,
+          );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1315,7 +1420,7 @@ class _DeckPile extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              if (vira != null) PlayingCardView(card: vira!, width: width),
+              if (!viraUp) ?viraCard,
               // The deck, a few cards thick, lying across the vira.
               for (var i = 2; i >= 0; i--)
                 Transform.translate(
@@ -1326,6 +1431,7 @@ class _DeckPile extends StatelessWidget {
                     child: CardBack(width: width),
                   ),
                 ),
+              if (viraUp) ?viraCard,
             ],
           ),
         ),
