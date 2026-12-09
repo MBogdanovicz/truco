@@ -267,10 +267,12 @@ class TrucoBot {
             for (final c in v.hand)
               if (v.strength(c) > top) c,
         ];
-        var p = winProbability(v, samples: _samples);
+        var (:p, :gain) = raiseGain(v);
         if (killers.isNotEmpty && v.hand.length > 1) {
           for (final c in killers) {
-            p = max(p, winProbability(v, samples: _samples, firstCard: c));
+            final k = raiseGain(v, firstCard: c);
+            p = max(p, k.p);
+            gain = max(gain, k.gain);
           }
         }
         // A hand that is all but won: let the other team get excited and
@@ -291,7 +293,20 @@ class TrucoBot {
           if (weak) return _random.nextDouble() < 0.3 * style.facao;
           return false;
         }
-        if (p > 0.62 + style.raise + _noise(0.03)) return true;
+        // A good chance isn't enough: they run from the deals that are
+        // bad for them, so the truco has to gain over playing on. And it
+        // has to gain more the earlier it comes: waiting a round shows
+        // more cards (the partner's, theirs), and the truco "fechando" in
+        // the second round, or on the last card, is better informed.
+        final wait = v.hand.length >= 3
+            ? 0.5
+            : v.hand.length == 2
+            ? 0.15
+            : 0.0;
+        if (p > 0.62 + style.raise + _noise(0.03) &&
+            gain > wait + 3 * style.raise + _noise(0.05)) {
+          return true;
+        }
         // Rare "facão", late in the hand when fewer cards are hidden.
         return v.rounds.isNotEmpty &&
             p < 0.3 &&
@@ -432,6 +447,45 @@ class TrucoBot {
     return best;
   }
 
+  /// Whether the other team would take a truco with these cards (what is
+  /// left in both their hands): a manilha, two 2s or 3s, or one with the
+  /// first round already theirs. They know their own cards; whoever
+  /// calls truco doesn't, and they run exactly from the deals the caller
+  /// would have won anyway.
+  static bool _wouldAccept(List<int> cards, List<Team?> rounds, Team team) {
+    var good = 0;
+    for (final c in cards) {
+      if (c >= 10) return true;
+      if (c >= 8) good++;
+    }
+    final firstOurs = rounds.isNotEmpty && rounds.first == team;
+    return good >= 2 || (good == 1 && firstOurs);
+  }
+
+  /// What calling the next raise now is worth over not calling it, in
+  /// points (per hand): they run from the deals that are bad for them and
+  /// take the ones that are good, so the chance of winning that counts is
+  /// the one in the deals they take, not the overall one.
+  ({double p, double gain}) raiseGain(PlayerView v, {Card? firstCard}) {
+    final deals = <({double weight, double win, bool accepts})>[];
+    final p = winProbability(
+      v,
+      samples: _samples,
+      firstCard: firstCard,
+      deals: deals,
+    );
+    final current = v.rules.stakes[v.stakeLevel].toDouble();
+    final asked = v.rules.stakes[v.stakeLevel + 1].toDouble();
+    var raise = 0.0, total = 0.0;
+    for (final d in deals) {
+      total += d.weight;
+      raise += d.weight * (d.accepts ? asked * (2 * d.win - 1) : current);
+    }
+    if (total == 0) return (p: p, gain: 0);
+    final quiet = current * (2 * p - 1);
+    return (p: p, gain: raise / total - quiet);
+  }
+
   // --------------------------------------------------------- simulation --
 
   /// The other team's raises in this hand: whether they called the truco,
@@ -463,9 +517,10 @@ class TrucoBot {
     required int samples,
     Card? firstCard,
     Random? sampler,
+    List<({double weight, double win, bool accepts})>? deals,
   }) {
     if (samples <= 0) return 0.5;
-    final deals = sampler ?? _random;
+    final dealer = sampler ?? _random;
     final known = v.knownCards;
     final pool = [
       for (final c in fullDeck)
@@ -497,7 +552,7 @@ class TrucoBot {
         (truco ? raiseWeight : 1) * pow(overWeight, 2 * reraises).toDouble();
     var wins = 0.0, total = 0.0;
     for (var i = 0; i < samples; i++) {
-      pool.shuffle(deals);
+      pool.shuffle(dealer);
       var k = 0;
       final hands = List<List<int>>.generate(4, (s) {
         if (s == v.seat) return [for (final c in v.hand) v.strength(c)];
@@ -532,34 +587,42 @@ class TrucoBot {
       final roundWinners = [for (final r in v.rounds) r.winner];
       final forced = firstCard == null ? null : (v.seat, v.strength(firstCard));
       total += weight;
+      final accepts = deals == null
+          ? false
+          : _wouldAccept(
+              [...hands[nextSeat(v.seat)], ...hands[nextSeat(partner)]],
+              roundWinners,
+              v.team.other,
+            );
+      final double value;
       if (seesPartner) {
         // Both hands of our team are known: play the rest out with every
         // seat choosing its best card, instead of rules of thumb that can
         // waste a manilha (keep the salmoura when the pé has espadilha).
-        wins +=
-            weight *
-            bestPlayValue(
-              hands: hands,
-              current: current,
-              turn: v.turn,
-              roundWinners: roundWinners,
-              team: v.team,
-              forcedFirst: forced,
-            );
-        continue;
+        value = bestPlayValue(
+          hands: hands,
+          current: current,
+          turn: v.turn,
+          roundWinners: roundWinners,
+          team: v.team,
+          forcedFirst: forced,
+        );
+      } else {
+        final w = simulateHand(
+          hands: hands,
+          current: current,
+          turn: v.turn,
+          roundWinners: roundWinners,
+          forcedFirst: forced,
+        );
+        value = w == v.team
+            ? 1
+            : w == null
+            ? 0.5
+            : 0;
       }
-      final w = simulateHand(
-        hands: hands,
-        current: current,
-        turn: v.turn,
-        roundWinners: roundWinners,
-        forcedFirst: forced,
-      );
-      if (w == v.team) {
-        wins += weight;
-      } else if (w == null) {
-        wins += weight / 2;
-      }
+      wins += weight * value;
+      deals?.add((weight: weight, win: value, accepts: accepts));
     }
     return wins / total;
   }

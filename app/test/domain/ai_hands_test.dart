@@ -181,4 +181,21 @@ void main() {
       expect(folded, lessThan(20), reason: '$level');
     }
   });
+
+  test('pé with no manilha and the first round already ours: no truco yet, '
+      'let the partner lead and call it closing (Damian)', () {
+    final g = _hand('damian_trucos_too_early');
+    final start = g.handStarts.last;
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    expect(v.rounds, isEmpty);
+    for (var seed = 0; seed < 100; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      expect(a, isA<PlayCard>(), reason: 'seed $seed');
+    }
+  });
 }
