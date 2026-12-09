@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:truco/data/hand_history.dart';
 import 'package:truco/domain/game/ai.dart';
 import 'package:truco/domain/game/personas.dart';
+import 'package:truco/domain/game/rules.dart';
 import 'package:truco/domain/game/truco_game.dart';
 
 /// Hands Marcelo marked in "Mãos salvas" where the computer played badly.
@@ -237,5 +238,53 @@ void main() {
       expect((a as PlayCard).card.id, 'Ke', reason: 'seed $seed');
       expect(a.covered, isFalse);
     }
+  });
+
+  test('first round tied, leading the second, the partner seen holding a '
+      'better card (mão de onze): the lowest, keeping the best for the '
+      'third', () {
+    var found = 0;
+    for (var seed = 0; seed < 400 && found < 5; seed++) {
+      final g = TrucoGame(rules: TrucoRules.paulista, seed: seed);
+      final r = Random(seed);
+      final bots = [
+        for (var s = 0; s < 4; s++) TrucoBot(AiLevel.easy, random: r),
+      ];
+      var guard = 0;
+      while (g.phase != GamePhase.gameOver && guard++ < 3000) {
+        if (g.phase == GamePhase.handOver) {
+          g.startNextHand();
+          continue;
+        }
+        final seat = [
+          0,
+          1,
+          2,
+          3,
+        ].firstWhere((s) => g.legalActions(s).isNotEmpty);
+        final v = g.viewFor(seat);
+        final seen = v.partnerHand;
+        if (v.phase == GamePhase.playing &&
+            v.currentPlays.isEmpty &&
+            v.rounds.length == 1 &&
+            v.rounds.single.tied &&
+            seen != null &&
+            v.hand.length == 2 &&
+            seen.map(v.strength).reduce(max) >
+                v.hand.map(v.strength).reduce(max)) {
+          found++;
+          final low = v.hand.reduce(
+            (a, b) => v.strength(a) <= v.strength(b) ? a : b,
+          );
+          for (var k = 0; k < 10; k++) {
+            final a = TrucoBot(AiLevel.hard, random: Random(k)).decide(v);
+            if (a is! PlayCard) continue;
+            expect(v.strength(a.card), v.strength(low), reason: 'seed $seed');
+          }
+        }
+        g.apply(bots[seat].decide(v));
+      }
+    }
+    expect(found, greaterThan(0));
   });
 }

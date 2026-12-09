@@ -426,10 +426,21 @@ class TrucoBot {
     // simulations because the rules of thumb there let the next player
     // answer it cheaply; a real player beats it with what it takes, and
     // our best card would never have played.
+    // Unless we know the partner holds a better card than any of ours
+    // (seen for some reason): then the lowest, keeping our best for the
+    // next round in case this one ties.
     final first = v.rounds.isEmpty ? null : v.rounds.first;
     if (v.currentPlays.isEmpty &&
         first != null &&
         (first.winner != v.team || v.rounds.length > 1)) {
+      final ours = strengths.reduce(max);
+      final partnerBest = (v.partnerHand ?? const <Card>[]).fold<int>(
+        -1,
+        (m, c) => max(m, v.strength(c)),
+      );
+      if (partnerBest > ours) {
+        return hand.reduce((a, b) => v.strength(a) <= v.strength(b) ? a : b);
+      }
       return usual;
     }
     // Every card is judged on the same deals of the hidden cards, so the
@@ -672,10 +683,12 @@ double bestPlayValue({
       }
       final top = plays.where((p) => p.$2 == best).toList();
       final teams = top.map((p) => teamOfSeat(p.$1)).toSet();
-      return solve(const [], top.first.$1, [
-        ...winners,
-        teams.length == 1 ? teams.single : null,
-      ]);
+      // A tie: whoever led the tied round leads again (as in the game).
+      return solve(
+        const [],
+        teams.length == 1 ? top.first.$1 : plays.first.$1,
+        [...winners, teams.length == 1 ? teams.single : null],
+      );
     }
     final hand = hands[seat];
     if (hand.isEmpty) return 0.5;
@@ -749,7 +762,8 @@ Team? simulateHand({
     final top = plays.where((p) => p.$2 == best).toList();
     final teams = top.map((p) => teamOfSeat(p.$1)).toSet();
     winners.add(teams.length == 1 ? teams.single : null);
-    seat = top.first.$1;
+    // A tie: whoever led the tied round leads again (as in the game).
+    seat = teams.length == 1 ? top.first.$1 : plays.first.$1;
     plays.clear();
   }
 }
