@@ -421,6 +421,17 @@ class TrucoBot {
           seat: v.seat,
           roundWinners: [for (final r in v.rounds) r.winner],
         )];
+    // Leading a round that decides the hand (the first tied or lost, or
+    // one each): the strongest card. A low one only wins in the
+    // simulations because the rules of thumb there let the next player
+    // answer it cheaply; a real player beats it with what it takes, and
+    // our best card would never have played.
+    final first = v.rounds.isEmpty ? null : v.rounds.first;
+    if (v.currentPlays.isEmpty &&
+        first != null &&
+        (first.winner != v.team || v.rounds.length > 1)) {
+      return usual;
+    }
     // Every card is judged on the same deals of the hidden cards, so the
     // comparison isn't noise; the usual card wins only a real tie.
     final seed = _random.nextInt(1 << 30);
@@ -429,7 +440,6 @@ class TrucoBot {
     // Winning this round ends the hand and the hand ends the game (a mão de
     // onze, say): among cards that do as well, the strongest, to close it
     // now. In other hands the lower card (or a truco) may be the play.
-    final first = v.rounds.isEmpty ? null : v.rounds.first;
     final decides =
         first != null &&
         (first.tied || first.winner == v.team) &&

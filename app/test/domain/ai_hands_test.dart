@@ -219,4 +219,23 @@ void main() {
       expect(bot.suggestAnswer(v), isNot(isA<Raise>()), reason: 'seed $seed');
     }
   });
+
+  test('first round tied, leading the second: the strongest card, the '
+      'king, never the 4 (Damian)', () {
+    final g = _hand('damian_plays_the_king_after_a_tie');
+    final start = g.handStarts[6];
+    final k = g.log.indexWhere((e) => e['s'] == 3 && e['c'] == '4p', start);
+    final v = g.session(k).game.viewFor(3);
+    expect(v.rounds.single.tied, isTrue);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      if (a is Raise) continue;
+      expect((a as PlayCard).card.id, 'Ke', reason: 'seed $seed');
+      expect(a.covered, isFalse);
+    }
+  });
 }
