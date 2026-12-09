@@ -130,7 +130,13 @@ class TrucoBot {
   }
 
   GameAction _answerRaise(PlayerView v, List<GameAction> legal) {
-    final canReraise = legal.any((a) => a is Raise);
+    // Winning what they ask already wins us the game: raising again gains
+    // us nothing and lets them win the game with it (doze when nove was
+    // already enough).
+    final canReraise =
+        legal.any((a) => a is Raise) &&
+        v.scoreOf(v.team) + v.rules.stakes[v.pending!.toLevel] <
+            v.rules.targetScore;
     if (level == AiLevel.easy) {
       // Even a beginner sees a hand already decided: nothing left can beat
       // the card on the table (or nothing can lose).

@@ -3580,42 +3580,52 @@ n=l.d.j(0,n)
 n.toString
 if(n+p>=r.r)return new A.G(o)
 return s>(q-p)/(2*q)+m.a1(0.08)?new A.G(o):new A.P(o)},
-aY(a,b){var s,r,q,p,o,n,m,l,k,j,i,h,g,f=this,e=B.a.U(t.U.a(b),new A.dz()),d=f.b
-if(d===B.l){s=f.aE(a)
-if(s===!1)return new A.P(a.b)
-if(s===!0)return new A.G(a.b)
-r=f.f
-if(r!=null&&f.c.E()<0.75){A:{if("raise"===r&&e){d=new A.M(a.b)
-break A}if("fold"===r){d=new A.P(a.b)
-break A}d=new A.G(a.b)
-break A}return d}q=f.c.E()
-if(e&&q<0.05)return new A.M(a.b)
-d=a.b
-return q<B.k.aH(0.65,0.1,0.95)?new A.G(d):new A.P(d)}p=a.a
-o=p.cy
-o.toString
-n=p.b
-m=n.d
-l=p.ay
-if(!(l<5))return A.b(m,l)
-k=m[l]
-o=o.b
-if(!(o<5))return A.b(m,o)
-j=m[o]
-i=A.fg(a)
-m=f.ab(a,f.gae())
-d=d===B.o
-if(d)o=o>=2?0.06:0
-else o=0.08+0.1*i.a
-h=m-o+f.bA(a)
-o=a.b
-m=((o&1)===0?B.b:B.c)===B.b?B.c:B.b
-m=p.d.j(0,m)
-m.toString
-if(m+k>=n.r)return e&&h>0.7?new A.M(o):new A.G(o)
-if(e&&h>0.78+f.a1(0.05))return new A.M(o)
-g=d&&h>0.2&&f.c.E()<0.06
-return(2*h-1)*j>-k+f.a1(0.3)||g?new A.G(o):new A.P(o)},
+aY(a,b){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d=this
+if(B.a.U(t.U.a(b),new A.dz())){s=(a.b&1)===0?B.b:B.c
+r=a.a
+s=r.d.j(0,s)
+s.toString
+q=r.b
+p=q.d
+r=r.cy.b
+if(!(r<5))return A.b(p,r)
+o=s+p[r]<q.r}else o=!1
+s=d.b
+if(s===B.l){n=d.aE(a)
+if(n===!1)return new A.P(a.b)
+if(n===!0)return new A.G(a.b)
+m=d.f
+if(m!=null&&d.c.E()<0.75){A:{if("raise"===m&&o){s=new A.M(a.b)
+break A}if("fold"===m){s=new A.P(a.b)
+break A}s=new A.G(a.b)
+break A}return s}l=d.c.E()
+if(o&&l<0.05)return new A.M(a.b)
+s=a.b
+return l<B.k.aH(0.65,0.1,0.95)?new A.G(s):new A.P(s)}r=a.a
+q=r.cy
+q.toString
+p=r.b
+k=p.d
+j=r.ay
+if(!(j<5))return A.b(k,j)
+i=k[j]
+q=q.b
+if(!(q<5))return A.b(k,q)
+h=k[q]
+g=A.fg(a)
+k=d.ab(a,d.gae())
+s=s===B.o
+if(s)q=q>=2?0.06:0
+else q=0.08+0.1*g.a
+f=k-q+d.bA(a)
+q=a.b
+k=((q&1)===0?B.b:B.c)===B.b?B.c:B.b
+k=r.d.j(0,k)
+k.toString
+if(k+i>=p.r)return o&&f>0.7?new A.M(q):new A.G(q)
+if(o&&f>0.78+d.a1(0.05))return new A.M(q)
+e=s&&f>0.2&&d.c.E()<0.06
+return(2*f-1)*h>-i+d.a1(0.3)||e?new A.G(q):new A.P(q)},
 bA(a){var s,r,q=this.f
 if(q==null||this.aE(a)!=null)return 0
 s=this.r?1.25:1

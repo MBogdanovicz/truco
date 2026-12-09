@@ -198,4 +198,25 @@ void main() {
       expect(a, isA<PlayCard>(), reason: 'seed $seed');
     }
   });
+
+  test('nove already wins the game: Seu Lúcio accepts it, never doze (it '
+      'would only let them win the game)', () {
+    final g = _hand('lucio_raises_to_twelve_needlessly');
+    final start = g.handStarts[3];
+    final k = g.log.indexWhere(
+      (e) => e['t'] == 'raise' && e['s'] == 2,
+      g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2, start) + 1,
+    );
+    final v = g.session(k).game.viewFor(2);
+    expect(v.pending!.toLevel, 3);
+    for (var seed = 0; seed < 100; seed++) {
+      final bot = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Seu Lúcio')!.style,
+      );
+      expect(bot.decide(v), isNot(isA<Raise>()), reason: 'seed $seed');
+      expect(bot.suggestAnswer(v), isNot(isA<Raise>()), reason: 'seed $seed');
+    }
+  });
 }
