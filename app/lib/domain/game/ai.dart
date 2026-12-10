@@ -281,6 +281,10 @@ class TrucoBot {
             gain = max(gain, k.gain);
           }
         }
+        // The last card and nothing can beat it: asking more costs
+        // nothing (they run and give what they'd lose anyway, or take it
+        // and lose more).
+        if (v.hand.length == 1 && p >= 0.999) return true;
         // A hand that is all but won: let the other team get excited and
         // call truco (then raise them); ask before the last kill.
         if (p > 0.9 && v.hand.length > 1) {
@@ -305,7 +309,7 @@ class TrucoBot {
         // more cards (the partner's, theirs), and the truco "fechando" in
         // the second round, or on the last card, is better informed.
         final wait = v.hand.length >= 3
-            ? 0.5
+            ? 0.8
             : v.hand.length == 2
             ? 0.15
             : 0.0;

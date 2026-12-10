@@ -287,4 +287,38 @@ void main() {
     }
     expect(found, greaterThan(0));
   });
+
+  test("first round, nothing in hand but the partner's gato seen: no truco "
+      'yet (Damian)', () {
+    final g = _hand('damian_truco_and_seis');
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2);
+    final v = g.session(k).game.viewFor(2);
+    expect(v.rounds, isEmpty);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      expect(a, isA<PlayCard>(), reason: 'seed $seed');
+    }
+  });
+
+  test('the last card wins for sure: ask seis, always (Damian)', () {
+    final g = _hand('damian_truco_and_seis');
+    final k = g.log.indexWhere(
+      (e) => e['s'] == 2 && e['c'] == '2o',
+      g.handStarts[1],
+    );
+    final v = g.session(k).game.viewFor(2);
+    expect(v.stakeLevel, 1);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      expect(a, isA<Raise>(), reason: 'seed $seed');
+    }
+  });
 }
