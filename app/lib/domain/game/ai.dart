@@ -256,12 +256,20 @@ class TrucoBot {
         if (_sureOutcome(v) == false) return false;
         return _random.nextDouble() < (0.08 - style.raise).clamp(0.01, 0.5);
       case AiLevel.medium:
-        if (justKilled) return _random.nextDouble() < 0.01;
+        if (justKilled) {
+          return _facaoAffordable(v) && _random.nextDouble() < 0.01;
+        }
         final p = winProbability(v, samples: _samples);
-        return p > 0.72 + style.raise + _noise(0.06) ||
-            _random.nextDouble() < 0.03 * style.facao;
+        // A truco that gives them the game if lost wants a sure hand.
+        final risky = !_facaoAffordable(v);
+        return p > (risky ? 0.85 : 0.72) + style.raise + _noise(0.06) ||
+            (!risky &&
+                !_theyKnowTheyWin(v) &&
+                _random.nextDouble() < 0.03 * style.facao);
       case AiLevel.hard:
-        if (justKilled) return _random.nextDouble() < 0.01;
+        if (justKilled) {
+          return _facaoAffordable(v) && _random.nextDouble() < 0.01;
+        }
         // Cards that kill this round: the truco goes before playing one,
         // judged by how the hand goes after the kill.
         final top = v.currentPlays.fold<int>(
@@ -300,7 +308,10 @@ class TrucoBot {
         if (v.rounds.isEmpty && leading) {
           if (p > 0.85 + _noise(0.03)) return _random.nextDouble() < 0.35;
           final weak = v.hand.every((c) => v.strength(c) <= 3); // 7 or less
-          if (weak) return _random.nextDouble() < 0.3 * style.facao;
+          if (weak) {
+            return _facaoAffordable(v) &&
+                _random.nextDouble() < 0.3 * style.facao;
+          }
           return false;
         }
         // A good chance isn't enough: they run from the deals that are
@@ -313,16 +324,29 @@ class TrucoBot {
             : v.hand.length == 2
             ? 0.15
             : 0.0;
-        if (p > 0.62 + style.raise + _noise(0.03) &&
+        // A truco that hands them the game if lost (they at 9, say): only
+        // with a hand all but won. Playing on, a lost hand gives them one
+        // tento; this one gives them everything.
+        final risky = !_facaoAffordable(v);
+        if (p > (risky ? 0.9 : 0.62) + style.raise + _noise(0.03) &&
             gain > wait + 3 * style.raise + _noise(0.05)) {
           return true;
         }
-        // Rare "facão", late in the hand when fewer cards are hidden.
+        // Rare "facão", late in the hand when fewer cards are hidden;
+        // never when they can see they win, nor when a call would give
+        // them the game.
         return v.rounds.isNotEmpty &&
             p < 0.3 &&
+            !_theyKnowTheyWin(v) &&
+            _facaoAffordable(v) &&
             _random.nextDouble() < 0.04 * style.facao;
     }
   }
+
+  /// A facão called makes them win the game with what it asks: too dear.
+  static bool _facaoAffordable(PlayerView v) =>
+      v.scoreOf(v.team.other) + v.rules.stakes[v.stakeLevel + 1] <
+      v.rules.targetScore;
 
   double _noise(double amp) => (_random.nextDouble() * 2 - 1) * amp;
 
@@ -517,6 +541,34 @@ class TrucoBot {
     return (p: p, gain: raise / total - quiet);
   }
 
+  /// The other team can see they win this round, and with it the hand:
+  /// their card on the table beats every card not yet played. A facão
+  /// then fools nobody.
+  static bool _theyKnowTheyWin(PlayerView v) {
+    if (v.currentPlays.isEmpty) return false;
+    var theirs = -2, ours = -2;
+    for (final p in v.currentPlays) {
+      final s = v.strengthOf(p);
+      if (teamOfSeat(p.seat) == v.team) {
+        ours = max(ours, s);
+      } else {
+        theirs = max(theirs, s);
+      }
+    }
+    if (theirs <= ours) return false;
+    final known = v.knownCards;
+    final unplayed = [
+      for (final c in fullDeck)
+        if (!known.contains(c)) c,
+      ...v.hand,
+      ...?v.partnerHand,
+    ];
+    if (unplayed.any((c) => v.strength(c) >= theirs)) return false;
+    // Winning this round must win them the hand.
+    final w = [for (final r in v.rounds) r.winner];
+    return handOutcomeOf([...w, v.team.other])?.winner == v.team.other;
+  }
+
   // --------------------------------------------------------- simulation --
 
   /// The other team's raises in this hand: whether they called the truco,
@@ -581,6 +633,10 @@ class TrucoBot {
         (truco ? raiseWeight : 1) * pow(overWeight, reraises).toDouble();
     final manilhaWeight =
         (truco ? raiseWeight : 1) * pow(overWeight, 2 * reraises).toDouble();
+    final gameForThem =
+        v.stakeLevel + 1 < v.rules.stakes.length &&
+        v.scoreOf(v.team.other) + v.rules.stakes[v.stakeLevel + 1] >=
+            v.rules.targetScore;
     var wins = 0.0, total = 0.0;
     for (var i = 0; i < samples; i++) {
       pool.shuffle(dealer);
@@ -618,13 +674,16 @@ class TrucoBot {
       final roundWinners = [for (final r in v.rounds) r.winner];
       final forced = firstCard == null ? null : (v.seat, v.strength(firstCard));
       total += weight;
+      // With the game in reach (what we'd ask wins it for them), they
+      // take anything.
       final accepts = deals == null
           ? false
-          : _wouldAccept(
-              [...hands[nextSeat(v.seat)], ...hands[nextSeat(partner)]],
-              roundWinners,
-              v.team.other,
-            );
+          : gameForThem ||
+                _wouldAccept(
+                  [...hands[nextSeat(v.seat)], ...hands[nextSeat(partner)]],
+                  roundWinners,
+                  v.team.other,
+                );
       final double value;
       if (seesPartner) {
         // Both hands of our team are known: play the rest out with every

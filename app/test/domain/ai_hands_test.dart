@@ -321,4 +321,38 @@ void main() {
       expect(a, isA<Raise>(), reason: 'seed $seed');
     }
   });
+
+  test('their gato on the table wins the hand: no facão, they would never '
+      'run (Gidalte)', () {
+    final g = _hand('gidalte_facao_on_the_gato');
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2);
+    final v = g.session(k).game.viewFor(2);
+    for (var seed = 0; seed < 200; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: BotStyle(facao: 4),
+      ).decide(v);
+      expect(a, isA<PlayCard>(), reason: 'seed $seed');
+    }
+  });
+
+  test('they at 9: no truco that hands them the game with a hand that is '
+      'good but not won (Gidalte, hard and medium)', () {
+    final g = _hand('truco_with_them_at_nine');
+    final start = g.handStarts[8];
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    expect(v.scoreOf(v.team.other), 9);
+    for (final level in [AiLevel.hard, AiLevel.medium]) {
+      for (var seed = 0; seed < 100; seed++) {
+        final a = TrucoBot(
+          level,
+          random: Random(seed),
+          style: personaNamed('Gidalte')!.style,
+        ).decide(v);
+        expect(a, isA<PlayCard>(), reason: '$level seed $seed');
+      }
+    }
+  });
 }
