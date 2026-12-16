@@ -80,7 +80,12 @@ void main() {
 
     test('someone drew in time: the others get a random card', () {
       final s = drawing()..advance();
-      s.pick(0, s.viewFor(0).draw!.picks.values.contains(0) ? 1 : 0);
+      // The computers drew already: take a card none of them took.
+      final taken = s.viewFor(0).draw!.picks.values.toSet();
+      s.pick(
+        0,
+        [for (var i = 0; i < 12; i++) i].firstWhere((i) => !taken.contains(i)),
+      );
       s.timeout();
       expect(s.drawing, isFalse);
       final again = drawing(log: s.log, draw: false);
