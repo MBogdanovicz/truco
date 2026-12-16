@@ -182,8 +182,14 @@ const releaseNotes = <ReleaseNote>[
     'No empate em vitórias, o confronto direto desempata a classificação.',
     '12 × 0 elimina também na Copa, valendo no mata-mata.',
     'O computador não chama o jogo só com o gato ou a copas.',
+  ]),
+  ReleaseNote(16, [
+    'Cartas animadas: elas são distribuídas do monte a cada mão, e cada '
+        'carta jogada sai da mão do jogador para a mesa.',
     'As cartas jogadas não cobrem mais a vira. Tocando no monte, ele fica '
         'por cima das cartas até o fim da rodada.',
-    'As cartas agora são distribuídas do monte, uma a uma, a cada mão.',
+    'O placar da série fica no alto da mesa, entre Nós e Eles.',
+    'O computador ouve a opinião do parceiro antes de responder a um truco.',
+    'Computador mais esperto na hora de trucar, principalmente no difícil.',
   ]),
 ];

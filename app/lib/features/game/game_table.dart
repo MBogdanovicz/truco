@@ -188,9 +188,46 @@ class GameTable extends StatefulWidget {
   State<GameTable> createState() => _GameTableState();
 }
 
-class _GameTableState extends State<GameTable>
-    with SingleTickerProviderStateMixin {
+class _GameTableState extends State<GameTable> with TickerProviderStateMixin {
   bool _cover = false;
+
+  /// A card being played: it goes from the player's hand to its place on
+  /// the table, one flight for each screen position.
+  late final _flights = [
+    for (var i = 0; i < 4; i++)
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 280),
+        value: 1,
+      ),
+  ];
+
+  /// The cards on the table, as hand-round-seat, to see which one is new.
+  Set<String> _playKeys(TableView view) {
+    final current = view.currentPlays.isNotEmpty;
+    final round = current ? view.rounds.length : view.rounds.length - 1;
+    return {
+      for (final p in view.tablePlays) '${view.handNumber}-$round-${p.seat}',
+    };
+  }
+
+  void _flyNewPlays(TableView was) {
+    if (WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      return;
+    }
+    final before = _playKeys(was);
+    final round = v.currentPlays.isNotEmpty
+        ? v.rounds.length
+        : v.rounds.length - 1;
+    for (final p in v.tablePlays) {
+      if (before.contains('${v.handNumber}-$round-${p.seat}')) continue;
+      _flights[pos(p.seat)].forward(from: 0);
+    }
+  }
 
   /// Dealing a new hand: the cards fly from the deck to each seat, one at a
   /// time, starting after the dealer. Short enough to end before the first
@@ -288,6 +325,7 @@ class _GameTableState extends State<GameTable>
     // A new hand, or a new game (a rematch may start at the same hand
     // number the last game ended on).
     final was = old.model.view;
+    _flyNewPlays(was);
     if (_freshHand &&
         (v.handNumber != was.handNumber ||
             was.phase == GamePhase.gameOver ||
@@ -312,6 +350,9 @@ class _GameTableState extends State<GameTable>
   @override
   void dispose() {
     _deal.dispose();
+    for (final f in _flights) {
+      f.dispose();
+    }
     _endTimer?.cancel();
     super.dispose();
   }
@@ -534,6 +575,7 @@ class _GameTableState extends State<GameTable>
               delegate: _TableLayout(
                 cardWidth: cw,
                 deal: _deal,
+                flights: _flights,
                 dealt: [
                   for (var i = 0; i < 12; i++)
                     (pos(_dealSeat(i)), _dealStart(i), _dealFlight),
@@ -544,7 +586,15 @@ class _GameTableState extends State<GameTable>
                   LayoutId(id: _Spot.values[p], child: badge(p)),
                 if (!pileUp) pile,
                 for (final p in plays)
-                  LayoutId(id: _Spot.values[4 + pos(p.seat)], child: play(p)),
+                  LayoutId(
+                    id: _Spot.values[4 + pos(p.seat)],
+                    child: _Flying(
+                      flight: _flights[pos(p.seat)],
+                      // From the small cards in the others' hands.
+                      from: pos(p.seat) == 0 ? 1 : small / cw,
+                      child: play(p),
+                    ),
+                  ),
                 if (pileUp) pile,
                 if (_deal.isAnimating) ..._dealing(small),
               ],
@@ -1352,6 +1402,30 @@ class _SeatBadge extends StatelessWidget {
   }
 }
 
+/// A card on its way to the table: it grows from the size of the cards in
+/// the player's hand ([from], a fraction) to its own.
+class _Flying extends StatelessWidget {
+  const _Flying({
+    required this.flight,
+    required this.from,
+    required this.child,
+  });
+
+  final Animation<double> flight;
+  final double from;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: flight,
+    builder: (context, child) => Transform.scale(
+      scale: from + (1 - from) * Curves.easeOut.transform(flight.value),
+      child: child,
+    ),
+    child: child,
+  );
+}
+
 /// "Chamar o jogo": the partner pulls their cards in, twice, subtly.
 class _PulledCards extends StatefulWidget {
   const _PulledCards({super.key, required this.child, required this.toward});
@@ -1413,7 +1487,12 @@ class _TableLayout extends MultiChildLayoutDelegate {
     required this.cardWidth,
     required this.deal,
     this.dealt = const [],
-  }) : super(relayout: deal);
+    this.flights = const [],
+  }) : super(relayout: Listenable.merge([deal, ...flights]));
+
+  /// Each screen position's card being played, from 0 (in the hand) to 1
+  /// (on the table).
+  final List<Animation<double>> flights;
 
   final double cardWidth;
 
@@ -1489,10 +1568,30 @@ class _TableLayout extends MultiChildLayoutDelegate {
     final bottomPlay = y0 + cluster - ch;
     final middle = y0 + cluster / 2;
 
+    // Where a card played comes from: the cards over the name, or the
+    // viewer's hand below the table.
+    Offset handOf(int p) {
+      final seat = seats[p];
+      return p == 0 || seat == null
+          ? Offset(size.width / 2, size.height + 60)
+          : Offset(seat.center.dx, seat.top + seat.height * 0.3);
+    }
+
     void place(_Spot id, Offset at) {
       if (!hasChild(id)) return;
       layoutChild(id, BoxConstraints.tight(Size(cw, ch)));
-      positionChild(id, at);
+      final p = id.index - _Spot.play0.index;
+      final t = p < flights.length ? flights[p].value : 1.0;
+      positionChild(
+        id,
+        t >= 1
+            ? at
+            : Offset.lerp(
+                handOf(p) - Offset(cw / 2, ch / 2),
+                at,
+                Curves.easeOut.transform(t),
+              )!,
+      );
     }
 
     place(_Spot.play2, Offset(cx, topPlay));
