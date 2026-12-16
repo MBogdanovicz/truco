@@ -21,6 +21,10 @@ abstract final class FrameDelays {
   /// How long players have to show their cards after a hand worth 3+.
   static const revealWindow = 5000;
 
+  /// A computer answering a raise after its partner's opinion: time to
+  /// read the opinion first.
+  static const afterOpinion = 1500;
+
   /// Between the computer players' draws for the first dealer.
   static const drawPick = 600;
 
@@ -354,17 +358,54 @@ class GameSession {
     log.add({'t': 'suggest', 's': seat, 'a': answer});
     final frames = <int, List<TableView>>{};
     _snapshot(frames, 0);
+    // A computer that was waiting for this opinion answers now.
+    _advance(frames);
     return frames;
   }
 
-  /// A computer partner of the person who must answer says what it would
-  /// do, as soon as the raise comes.
+  // ---------------------------------------------- partner's opinion --
+
+  /// How long a computer that must answer a raise waits for its partner (a
+  /// person) to say what they'd do.
+  static const opinionWindow = 10000;
+
+  /// Raises ("hand-level") whose wait for the partner's opinion is over.
+  final Set<String> _opinionClosed = {};
+
+  /// The computer that must answer the raise waits for its partner, a
+  /// person, to give an opinion (at most [opinionWindow]; see [timeout]).
+  /// Not in slow games, where nobody may be at the table.
+  bool get opining {
+    final key = _raiseKey;
+    final responder = game.responder;
+    if (key == null || responder == null || rules.isSlow) return false;
+    if (isHuman(responder)) return false;
+    final partner = partnerOf(responder);
+    return isHuman(partner) &&
+        !_opinionClosed.contains(key) &&
+        !(_suggestions[key]?.containsKey(partner) ?? false);
+  }
+
+  /// The opinion the partner of [seat] gave on the pending raise, if any:
+  /// "accept", "fold" or "raise".
+  String? _adviceFor(int seat) {
+    final text = _suggestionsNow[partnerOf(seat)];
+    if (text == null) return null;
+    return switch (text) {
+      'Joga!' => 'accept',
+      'Corre!' => 'fold',
+      _ => 'raise',
+    };
+  }
+
+  /// A computer partner of whoever must answer (a person or another
+  /// computer) says what it would do, as soon as the raise comes.
   void _botSuggests(Frames frames) {
     final key = _raiseKey;
     final p = game.pending;
     if (key == null || p == null) return;
     final responder = game.responder;
-    if (responder == null || !isHuman(responder)) return;
+    if (responder == null) return;
     final partner = partnerOf(responder);
     if (isHuman(partner) ||
         (_suggestions[key]?.containsKey(partner) ?? false)) {
@@ -486,6 +527,15 @@ class GameSession {
       _advance(frames);
       return frames;
     }
+    if (waitingFor == null && opining) {
+      // The partner didn't give an opinion: the computer answers alone.
+      _opinionClosed.add(_raiseKey!);
+      log.add(const {'t': 'opine-end'});
+      final frames = <int, List<TableView>>{};
+      _advance(frames);
+      if (frames.isEmpty) _snapshot(frames, 0);
+      return frames;
+    }
     if (waitingFor == null && revealing) {
       // Time to show the cards is over: deal the next hand.
       _revealClosed = true;
@@ -603,15 +653,31 @@ class GameSession {
         _botSignals(frames);
         return;
       }
+      if (game.phase == GamePhase.raisePending &&
+          !isHuman(partnerOf(seat)) &&
+          _adviceFor(seat) == null) {
+        // Pair play: the partner says what it would do first.
+        _botSuggests(frames);
+      }
       final wait = talk.roundJustEnded
           ? FrameDelays.afterRound
+          : game.phase == GamePhase.raisePending && _adviceFor(seat) != null
+          ? FrameDelays.afterOpinion
           : FrameDelays.move;
-      final action = TrucoBot(
-        bots[seat]!,
-        random: _random,
-        style: _styleOf(seat),
-        raiseWeights: _raiseWeights,
-      ).decide(game.viewFor(seat), partnerSignal: _signalsNow[partnerOf(seat)]);
+      final action =
+          TrucoBot(
+            bots[seat]!,
+            random: _random,
+            style: _styleOf(seat),
+            raiseWeights: _raiseWeights,
+          ).decide(
+            game.viewFor(seat),
+            partnerSignal: _signalsNow[partnerOf(seat)],
+            partnerAdvice: game.phase == GamePhase.raisePending
+                ? _adviceFor(seat)
+                : null,
+            adviceFromPerson: isHuman(partnerOf(seat)),
+          );
       game.apply(action);
       log.add(actionToJson(action));
       _snapshot(frames, wait);
@@ -630,7 +696,8 @@ class GameSession {
             : game.pending!.team.other;
         if (game.phase == GamePhase.raisePending) {
           final seat = game.responder!;
-          return isHuman(seat) ? null : seat;
+          if (isHuman(seat) || opining) return null;
+          return seat;
         }
         final seats = [
           for (var s = 0; s < 4; s++)
@@ -702,6 +769,9 @@ class GameSession {
       _botsRevealed = true;
     } else if (t == 'signal') {
       (_signals[_roundKey] ??= {})[entry['s']! as int] = entry['k']! as String;
+    } else if (t == 'opine-end') {
+      final key = _raiseKey;
+      if (key != null) _opinionClosed.add(key);
     } else if (t == 'suggest') {
       _suggest(entry['s']! as int, entry['a']! as String);
     } else if (entry['t'] == 'forfeit') {

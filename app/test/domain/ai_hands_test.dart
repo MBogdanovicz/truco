@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:truco/data/hand_history.dart';
 import 'package:truco/domain/game/ai.dart';
 import 'package:truco/domain/game/personas.dart';
+import 'package:truco/domain/game/rules.dart';
 import 'package:truco/domain/game/truco_game.dart';
 
 /// Hands Marcelo marked in "Mãos salvas" where the computer played badly.
@@ -143,6 +144,214 @@ void main() {
         if (card != null) {
           expect(a.card.id, card, reason: '$name $k seed $seed');
         }
+      }
+    }
+  });
+
+  test('a seis over our truco is real strength: Seu Lúcio, with a 3 and '
+      'the partner\'s copas, accepts it but never asks nove; the medium '
+      'level neither', () {
+    final g = _hand('lucio_raises_to_nine');
+    final start = g.handStarts.last;
+    // Juca Facão (seat 3) raised seis over Seu Lúcio's truco.
+    final k = g.log.indexWhere(
+      (e) => e['t'] == 'raise' && e['s'] == 2,
+      start + 2,
+    );
+    final v = g.session(k).game.viewFor(2);
+    expect(v.pending!.toLevel, 2);
+    // Seat 1 is Tonho (easy), seat 3 Juca Facão, who passes lots of facão.
+    const weights = [1.8, 1.0, 1.8, 1.35];
+    for (final level in [AiLevel.hard, AiLevel.medium]) {
+      var raised = 0, folded = 0;
+      for (var seed = 0; seed < 100; seed++) {
+        final a = TrucoBot(
+          level,
+          random: Random(seed),
+          style: personaNamed('Seu Lúcio')!.style,
+          raiseWeights: weights,
+        ).decide(v);
+        if (a is Raise) raised++;
+        if (a is Fold) folded++;
+      }
+      expect(
+        raised,
+        lessThanOrEqualTo(level == AiLevel.hard ? 0 : 5),
+        reason: '$level',
+      );
+      expect(folded, lessThan(20), reason: '$level');
+    }
+  });
+
+  test('pé with no manilha and the first round already ours: no truco yet, '
+      'let the partner lead and call it closing (Damian)', () {
+    final g = _hand('damian_trucos_too_early');
+    final start = g.handStarts.last;
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    expect(v.rounds, isEmpty);
+    for (var seed = 0; seed < 100; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      expect(a, isA<PlayCard>(), reason: 'seed $seed');
+    }
+  });
+
+  test('nove already wins the game: Seu Lúcio accepts it, never doze (it '
+      'would only let them win the game)', () {
+    final g = _hand('lucio_raises_to_twelve_needlessly');
+    final start = g.handStarts[3];
+    final k = g.log.indexWhere(
+      (e) => e['t'] == 'raise' && e['s'] == 2,
+      g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2, start) + 1,
+    );
+    final v = g.session(k).game.viewFor(2);
+    expect(v.pending!.toLevel, 3);
+    for (var seed = 0; seed < 100; seed++) {
+      final bot = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Seu Lúcio')!.style,
+      );
+      expect(bot.decide(v), isNot(isA<Raise>()), reason: 'seed $seed');
+      expect(bot.suggestAnswer(v), isNot(isA<Raise>()), reason: 'seed $seed');
+    }
+  });
+
+  test('first round tied, leading the second: the strongest card, the '
+      'king, never the 4 (Damian)', () {
+    final g = _hand('damian_plays_the_king_after_a_tie');
+    final start = g.handStarts[6];
+    final k = g.log.indexWhere((e) => e['s'] == 3 && e['c'] == '4p', start);
+    final v = g.session(k).game.viewFor(3);
+    expect(v.rounds.single.tied, isTrue);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      if (a is Raise) continue;
+      expect((a as PlayCard).card.id, 'Ke', reason: 'seed $seed');
+      expect(a.covered, isFalse);
+    }
+  });
+
+  test('first round tied, leading the second, the partner seen holding a '
+      'better card (mão de onze): the lowest, keeping the best for the '
+      'third', () {
+    var found = 0;
+    for (var seed = 0; seed < 400 && found < 5; seed++) {
+      final g = TrucoGame(rules: TrucoRules.paulista, seed: seed);
+      final r = Random(seed);
+      final bots = [
+        for (var s = 0; s < 4; s++) TrucoBot(AiLevel.easy, random: r),
+      ];
+      var guard = 0;
+      while (g.phase != GamePhase.gameOver && guard++ < 3000) {
+        if (g.phase == GamePhase.handOver) {
+          g.startNextHand();
+          continue;
+        }
+        final seat = [
+          0,
+          1,
+          2,
+          3,
+        ].firstWhere((s) => g.legalActions(s).isNotEmpty);
+        final v = g.viewFor(seat);
+        final seen = v.partnerHand;
+        if (v.phase == GamePhase.playing &&
+            v.currentPlays.isEmpty &&
+            v.rounds.length == 1 &&
+            v.rounds.single.tied &&
+            seen != null &&
+            v.hand.length == 2 &&
+            seen.map(v.strength).reduce(max) >
+                v.hand.map(v.strength).reduce(max)) {
+          found++;
+          final low = v.hand.reduce(
+            (a, b) => v.strength(a) <= v.strength(b) ? a : b,
+          );
+          for (var k = 0; k < 10; k++) {
+            final a = TrucoBot(AiLevel.hard, random: Random(k)).decide(v);
+            if (a is! PlayCard) continue;
+            expect(v.strength(a.card), v.strength(low), reason: 'seed $seed');
+          }
+        }
+        g.apply(bots[seat].decide(v));
+      }
+    }
+    expect(found, greaterThan(0));
+  });
+
+  test("first round, nothing in hand but the partner's gato seen: no truco "
+      'yet (Damian)', () {
+    final g = _hand('damian_truco_and_seis');
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2);
+    final v = g.session(k).game.viewFor(2);
+    expect(v.rounds, isEmpty);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      expect(a, isA<PlayCard>(), reason: 'seed $seed');
+    }
+  });
+
+  test('the last card wins for sure: ask seis, always (Damian)', () {
+    final g = _hand('damian_truco_and_seis');
+    final k = g.log.indexWhere(
+      (e) => e['s'] == 2 && e['c'] == '2o',
+      g.handStarts[1],
+    );
+    final v = g.session(k).game.viewFor(2);
+    expect(v.stakeLevel, 1);
+    for (var seed = 0; seed < 50; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: personaNamed('Damian')!.style,
+      ).decide(v);
+      expect(a, isA<Raise>(), reason: 'seed $seed');
+    }
+  });
+
+  test('their gato on the table wins the hand: no facão, they would never '
+      'run (Gidalte)', () {
+    final g = _hand('gidalte_facao_on_the_gato');
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2);
+    final v = g.session(k).game.viewFor(2);
+    for (var seed = 0; seed < 200; seed++) {
+      final a = TrucoBot(
+        AiLevel.hard,
+        random: Random(seed),
+        style: BotStyle(facao: 4),
+      ).decide(v);
+      expect(a, isA<PlayCard>(), reason: 'seed $seed');
+    }
+  });
+
+  test('they at 9: no truco that hands them the game with a hand that is '
+      'good but not won (Gidalte, hard and medium)', () {
+    final g = _hand('truco_with_them_at_nine');
+    final start = g.handStarts[8];
+    final k = g.log.indexWhere((e) => e['t'] == 'raise' && e['s'] == 2, start);
+    final v = g.session(k).game.viewFor(2);
+    expect(v.scoreOf(v.team.other), 9);
+    for (final level in [AiLevel.hard, AiLevel.medium]) {
+      for (var seed = 0; seed < 100; seed++) {
+        final a = TrucoBot(
+          level,
+          random: Random(seed),
+          style: personaNamed('Gidalte')!.style,
+        ).decide(v);
+        expect(a, isA<PlayCard>(), reason: '$level seed $seed');
       }
     }
   });

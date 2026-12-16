@@ -258,6 +258,107 @@ void main() {
     });
   });
 
+  group("a computer waits for its partner's opinion on a raise", () {
+    /// Person at 0 and 1, computers at 2 (0's partner) and 3. Seat 1 calls
+    /// truco when the computer at 2 must answer it.
+    GameSession raised({List<Map<String, Object?>> log = const []}) {
+      final s = GameSession(
+        rules: TrucoRules.paulista,
+        seed: 5,
+        firstDealer: 0,
+        bots: const [null, null, AiLevel.hard, AiLevel.hard],
+        random: Random(3),
+        log: log,
+      );
+      if (log.isNotEmpty) return s;
+      s.advance();
+      var guard = 0;
+      while (guard++ < 200 && s.game.phase != GamePhase.raisePending) {
+        final w = s.waitingFor!;
+        if (w == 1 && s.game.canRaise(1)) {
+          s.act(1, const Raise(1));
+          break;
+        }
+        s.act(w, s.game.legalActions(w).whereType<PlayCard>().first);
+      }
+      return s;
+    }
+
+    test('waits; answers as soon as the person opines', () {
+      final s = raised();
+      expect(s.game.phase, GamePhase.raisePending);
+      expect(s.game.responder, 2);
+      expect(s.opining, isTrue);
+      expect(s.waitingFor, isNull);
+      expect(s.viewFor(0).canSuggest, isTrue);
+      s.suggest(0, 'accept');
+      expect(s.opining, isFalse);
+      final i = s.log.lastIndexWhere((e) => e['t'] == 'suggest');
+      expect(s.log[i]['s'], 0);
+      expect(s.log[i + 1]['s'], 2, reason: 'the computer answers next');
+      // Rebuilt from the log, the same.
+      final again = raised(log: s.log);
+      expect(again.opining, isFalse);
+      expect(again.game.stakeLevel, s.game.stakeLevel);
+    });
+
+    test('without an opinion, answers alone when the time is up', () {
+      final s = raised();
+      expect(s.opining, isTrue);
+      s.timeout();
+      expect(s.log.any((e) => e['t'] == 'opine-end'), isTrue);
+      expect(s.opining, isFalse);
+      final i = s.log.lastIndexWhere((e) => e['t'] == 'opine-end');
+      expect(s.log[i + 1]['s'], 2);
+      final again = raised(log: s.log);
+      expect(again.opining, isFalse);
+    });
+
+    test('a computer partner opines before the computer answers', () {
+      final s = GameSession(
+        rules: TrucoRules.paulista,
+        seed: 5,
+        firstDealer: 3,
+        bots: const [null, AiLevel.hard, AiLevel.hard, AiLevel.hard],
+        random: Random(7),
+      );
+      s.advance();
+      var guard = 0;
+      while (guard++ < 200 && !s.game.canRaise(0)) {
+        final w = s.waitingFor!;
+        s.act(w, s.game.legalActions(w).whereType<PlayCard>().first);
+      }
+      s.act(0, const Raise(0));
+      final answer = s.log.indexWhere(
+        (e) => e['s'] == 1 && e['t'] != 'play',
+        s.log.lastIndexWhere((e) => e['t'] == 'raise' && e['s'] == 0),
+      );
+      expect(answer, greaterThan(0));
+      expect(s.log[answer - 1], containsPair('t', 'suggest'));
+      expect(s.log[answer - 1]['s'], 3);
+    });
+
+    test('the advice moves a close call', () {
+      // The same answer asked many times: "Corre!" makes running more
+      // likely than "Joga!".
+      final s = raised();
+      final v = s.game.viewFor(2);
+      int accepts(String advice) {
+        var n = 0;
+        for (var i = 0; i < 40; i++) {
+          final a = TrucoBot(
+            AiLevel.medium,
+            random: Random(i),
+          ).decide(v, partnerAdvice: advice, adviceFromPerson: true);
+          if (a is! Fold) n++;
+        }
+        return n;
+      }
+
+      expect(accepts('accept'), greaterThanOrEqualTo(accepts('fold')));
+    });
+  });
+
   group('signals between partners', () {
     test('the pé signals the partner before they play; the table sees it', () {
       final s = people();

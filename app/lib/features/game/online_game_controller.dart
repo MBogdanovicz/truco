@@ -343,6 +343,7 @@ class OnlineGameController extends Notifier<OnlineGameState?> {
       wins: {Team.a: room.wins.$1, Team.b: room.wins.$2},
       // A tournament series is told below the panel, not as the sitting.
       winsLabel: room.isTournament ? null : 'Placar da noite',
+      seriesLabel: room.isTournament && room.bestOf > 1 ? 'Série' : null,
       busy: _playing || s!.sending,
       secondsLeft: _playing ? null : s!.secondsLeft,
     );

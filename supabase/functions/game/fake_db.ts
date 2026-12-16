@@ -274,6 +274,8 @@ export function move(view: Json): Json {
   }
   if (view.canShow) return { t: (view.me as number) % 2 === 0 ? "show" : "ready" };
   if (view.mustAnswer) return { t: "accept" };
+  // A computer answering a raise waits for its person partner's opinion.
+  if (view.canSuggest && !view.myTurn) return { t: "suggest", a: "accept" };
   if (view.iron) return { t: "blind", i: 0 };
   return { t: "play", c: (view.hand as string[])[0] };
 }
@@ -292,7 +294,7 @@ export async function playToEnd(db: FakeDb, roomId: string, players: Map<number,
       const v = lastFrame(db, roomId, seat);
       const canMove = v?.draw
         ? (v.draw as Json).can
-        : v && (v.myTurn || v.mustAnswer || v.canShow);
+        : v && (v.myTurn || v.mustAnswer || v.canShow || v.canSuggest);
       if (v && canMove) {
         await game.act({ roomId, move: move(v) });
         moved = true;
