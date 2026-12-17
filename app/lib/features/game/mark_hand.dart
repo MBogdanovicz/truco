@@ -8,11 +8,13 @@ Future<void> toggleMarkWithNote(
   BuildContext context, {
   required int hand,
   required bool marked,
-  required VoidCallback unmark,
-  required void Function(String note) mark,
+  required void Function(int hand) unmark,
+  required void Function(int hand, String note) mark,
 }) async {
+  // [hand] is the one on the table when the 🔖 was tapped: the next hand
+  // may start while the note is typed, and it isn't the one wanted.
   if (marked) {
-    unmark();
+    unmark(hand);
     showAppToast(context, 'Mão $hand desmarcada.');
     return;
   }
@@ -35,7 +37,7 @@ Future<void> toggleMarkWithNote(
     ],
   );
   if (ok != true) return;
-  mark(note.text);
+  mark(hand, note.text);
   if (context.mounted) {
     showAppToast(context, 'Mão $hand marcada. Veja em Mãos salvas.');
   }

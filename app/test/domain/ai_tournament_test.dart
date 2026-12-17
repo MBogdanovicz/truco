@@ -176,8 +176,15 @@ void main() {
     de = de.record(first, m.a == 0 ? 5 : 12, m.a == 0 ? 12 : 5);
     de = playAll(de, iWin: true);
     expect(aiChampionFeats(de), contains(Achievement.cpuDouble));
-    // "Sem segunda chance" is only the plain mata-mata.
+    // "Sem segunda chance" not after falling to the repescagem...
     expect(aiChampionFeats(de), isNot(contains(Achievement.cpuKnockout)));
+    // ...but yes when never losing a series there.
+    expect(
+      aiChampionFeats(
+        playAll(create(AiTournamentFormat.doubleElimination, 4), iWin: true),
+      ),
+      contains(Achievement.cpuKnockout),
+    );
     expect(aiChampionFeats(de), isNot(contains(Achievement.cpuUnbeaten)));
     // Lost: nothing.
     expect(

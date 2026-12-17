@@ -74,7 +74,9 @@ Set<Achievement> aiChampionFeats(AiTournament t) {
       AiTournamentFormat.knockout => Achievement.cpuKnockout,
       AiTournamentFormat.roundRobin => Achievement.cpuRoundRobin,
       AiTournamentFormat.cup => Achievement.cpuCup,
-      AiTournamentFormat.doubleElimination => Achievement.cpuChampion,
+      // Only without falling to the repescagem.
+      AiTournamentFormat.doubleElimination =>
+        lostSeries ? Achievement.cpuChampion : Achievement.cpuKnockout,
     },
     if (t.format == AiTournamentFormat.doubleElimination && lostSeries)
       Achievement.cpuDouble,

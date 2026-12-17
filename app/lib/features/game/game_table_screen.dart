@@ -119,7 +119,7 @@ Future<void> _toggleMark(BuildContext context, LocalGameController ctrl) async {
     context,
     hand: hand,
     marked: ctrl.currentHandMarked,
-    unmark: ctrl.toggleMark,
-    mark: ctrl.markHand,
+    unmark: ctrl.unmarkHand,
+    mark: (hand, note) => ctrl.markHand(note, hand: hand),
   );
 }

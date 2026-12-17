@@ -180,7 +180,8 @@ enum Achievement {
   cpuKnockout(
     'cpu_knockout',
     'Sem segunda chance',
-    'Vença um mata-mata contra o computador.',
+    'Vença um mata-mata contra o computador, sem repescagem ou sem cair '
+        'para ela.',
   ),
   cpuDouble(
     'cpu_double',
@@ -197,8 +198,8 @@ enum Achievement {
   cpuAllFormats(
     'cpu_all_formats',
     'Grand Slam',
-    'Vença contra o computador nos quatro formatos: mata-mata, com '
-        'repescagem, todos contra todos e copa.',
+    'Vença contra o computador nos quatro formatos: mata-mata sem '
+        'repescagem, mata-mata com repescagem, todos contra todos e copa.',
   ),
   cpuEight(
     'cpu_eight',
