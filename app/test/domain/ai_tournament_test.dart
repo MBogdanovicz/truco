@@ -175,10 +175,9 @@ void main() {
     final m = de.matches[first];
     de = de.record(first, m.a == 0 ? 5 : 12, m.a == 0 ? 12 : 5);
     de = playAll(de, iWin: true);
-    expect(
-      aiChampionFeats(de),
-      containsAll([Achievement.cpuDouble, Achievement.cpuKnockout]),
-    );
+    expect(aiChampionFeats(de), contains(Achievement.cpuDouble));
+    // "Sem segunda chance" is only the plain mata-mata.
+    expect(aiChampionFeats(de), isNot(contains(Achievement.cpuKnockout)));
     expect(aiChampionFeats(de), isNot(contains(Achievement.cpuUnbeaten)));
     // Lost: nothing.
     expect(
