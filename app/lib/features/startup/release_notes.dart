@@ -192,4 +192,8 @@ const releaseNotes = <ReleaseNote>[
     'O computador ouve a opinião do parceiro antes de responder a um truco.',
     'Computador mais esperto na hora de trucar, principalmente no difícil.',
   ]),
+  ReleaseNote(17, [
+    'Torneio contra o computador: o mata-mata aparece em chaveamento, como '
+        'nas copas de futebol, e o botão "Novo torneio" fica no alto da tela.',
+  ]),
 ];
