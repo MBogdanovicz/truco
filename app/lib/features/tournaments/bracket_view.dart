@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../data/tournaments.dart';
-
-/// One round of a bracket: its name and matches (in slot order).
-class BracketColumn {
+/// One round of a bracket: its name and matches (in slot order). A match
+/// is whatever the screen uses for it: an online match, or the index of a
+/// match of the tournament against the computer.
+class BracketColumn<M> {
   const BracketColumn(this.title, this.matches);
   final String title;
-  final List<TournamentMatch> matches;
+  final List<M> matches;
 }
 
 /// How a match looks in the bracket.
@@ -42,11 +42,11 @@ class BracketCardInfo {
 
 /// A World Cup style bracket: rounds side by side, each match halfway
 /// between the two it comes from, joined by lines. Scrolls sideways.
-class BracketView extends StatelessWidget {
+class BracketView<M> extends StatelessWidget {
   const BracketView({super.key, required this.columns, required this.info});
 
-  final List<BracketColumn> columns;
-  final BracketCardInfo Function(TournamentMatch m) info;
+  final List<BracketColumn<M>> columns;
+  final BracketCardInfo Function(M m) info;
 
   static const cardWidth = 210.0;
   static const cardHeight = 74.0;

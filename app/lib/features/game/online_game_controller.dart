@@ -314,15 +314,27 @@ class OnlineGameController extends Notifier<OnlineGameState?> {
   Future<void> toggleMark([String note = '']) async {
     final hand = currentHand;
     if (hand == null) return;
+    if (currentHandMarked) {
+      await unmarkHand(hand);
+    } else {
+      await markHand(hand, note);
+    }
+  }
+
+  /// Marks [hand] (the one in play when the 🔖 was tapped).
+  Future<void> markHand(int hand, [String note = '']) async {
     if (_historyId == null) await syncHistory();
     final id = _historyId;
     if (id == null) return;
-    final history = ref.read(handHistoryProvider.notifier);
-    if (currentHandMarked) {
-      history.unmark(id, hand);
-    } else {
-      history.mark(id, HandMark(hand: hand, note: note.trim()));
-    }
+    ref
+        .read(handHistoryProvider.notifier)
+        .mark(id, HandMark(hand: hand, note: note.trim()));
+  }
+
+  Future<void> unmarkHand(int hand) async {
+    final id = _historyId;
+    if (id == null) return;
+    ref.read(handHistoryProvider.notifier).unmark(id, hand);
   }
 
   /// What the table screen draws.

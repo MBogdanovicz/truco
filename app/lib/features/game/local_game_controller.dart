@@ -371,16 +371,24 @@ class LocalGameController extends Notifier<GameTableModel?> {
     final saved = _saved, hand = currentHand;
     if (saved == null || hand == null) return;
     if (currentHandMarked) {
-      ref.read(handHistoryProvider.notifier).unmark(saved.id, hand);
+      unmarkHand(hand);
     } else {
       markHand('');
     }
   }
 
-  /// Marks the current hand for review, with an optional note.
-  void markHand(String note) {
+  void unmarkHand(int hand) {
+    final saved = _saved;
+    if (saved == null) return;
+    ref.read(handHistoryProvider.notifier).unmark(saved.id, hand);
+  }
+
+  /// Marks [hand] (the current one when not given) for review, with an
+  /// optional note.
+  void markHand(String note, {int? hand}) {
     _record(force: true);
-    final saved = _saved, hand = currentHand;
+    final saved = _saved;
+    hand ??= currentHand;
     if (saved == null || hand == null) return;
     ref
         .read(handHistoryProvider.notifier)

@@ -219,8 +219,8 @@ class _OnlineGameState extends ConsumerState<OnlineGameScreen> {
                   context,
                   hand: _ctrl.currentHand!,
                   marked: _ctrl.currentHandMarked,
-                  unmark: _ctrl.toggleMark,
-                  mark: (note) => _ctrl.toggleMark(note),
+                  unmark: _ctrl.unmarkHand,
+                  mark: _ctrl.markHand,
                 ),
           marked: _ctrl.currentHandMarked,
           onLeave: model.view.phase == GamePhase.gameOver

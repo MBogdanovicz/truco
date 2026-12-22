@@ -14,6 +14,7 @@ import '../../domain/game/personas.dart';
 import '../../ui/adaptive/adaptive_widgets.dart';
 import '../../ui/theme/app_theme.dart';
 import '../history/replay_screen.dart';
+import '../tournaments/bracket_view.dart';
 import '../tournaments/standings_table.dart';
 import 'local_game_controller.dart';
 
@@ -410,6 +411,142 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
     );
   }
 
+  /// A match as a card of the bracket: the series won, or the tentos of a
+  /// single game.
+  BracketCardInfo _cardInfo(AiTournament t, int i) {
+    final m = t.matches[i];
+    final next = t.myNextMatch == i;
+    final lastGame = m.games.isEmpty ? null : m.games.last.gameId;
+    String? score(bool top) {
+      if (m.games.isEmpty) return null;
+      if (m.bestOf > 1) return '${top ? m.winsA : m.winsB}';
+      if (!m.played) return null;
+      final g = m.games.single;
+      return '${top ? g.a : g.b}';
+    }
+
+    return BracketCardInfo(
+      top: _teamName(t, m.a),
+      bottom: _teamName(t, m.b),
+      topScore: score(true),
+      bottomScore: score(false),
+      topWon: m.played && m.a != null && m.winner == m.a,
+      bottomWon: m.played && m.b != null && m.winner == m.b,
+      note: m.bestOf > 1 ? aiBestOfLabel(m.bestOf) : null,
+      mine: m.mine,
+      action: next ? (m.games.isEmpty ? 'Jogar' : 'Próximo jogo') : null,
+      onTap: next
+          ? () => _playMine(t, i)
+          : lastGame == null
+          ? null
+          : () => _watch(lastGame),
+    );
+  }
+
+  /// The rounds of the matches that pass [where], as columns side by side.
+  List<BracketColumn<int>> _columns(
+    AiTournament t,
+    bool Function(AiMatch m) where,
+    String Function(AiMatch m) title,
+  ) {
+    final rounds = <int, List<int>>{};
+    for (var i = 0; i < t.matches.length; i++) {
+      final m = t.matches[i];
+      if (where(m)) (rounds[m.round] ??= []).add(i);
+    }
+    return [
+      for (final r in rounds.keys.toList()..sort())
+        if (rounds[r]!.any((i) => !t.matches[i].skipped))
+          BracketColumn(title(t.matches[rounds[r]!.first]), rounds[r]!),
+    ];
+  }
+
+  Widget _bracketSection(
+    AiTournament t,
+    String? header,
+    List<BracketColumn<int>> columns, {
+    String? footer,
+  }) => AppSection(
+    header: header,
+    footer: footer,
+    children: [
+      BracketView<int>(columns: columns, info: (i) => _cardInfo(t, i)),
+    ],
+  );
+
+  /// The column title inside its bracket: "Semifinal", "Rodada 2"…
+  String _columnTitle(AiTournament t, AiMatch m) {
+    switch (m.bracket) {
+      case AiBracket.finals:
+        return m.round == 200 ? 'Grande final' : 'Finalíssima';
+      case AiBracket.losers:
+        return 'Rodada ${m.round - 100}';
+      case AiBracket.groups:
+        return 'Rodada ${m.round}';
+      case AiBracket.main:
+        final last = t.matches
+            .where((x) => x.bracket == AiBracket.main && x.group == null)
+            .map((x) => x.round)
+            .reduce(max);
+        if (m.round == last) return 'Final';
+        if (m.round == last - 1) return 'Semifinal';
+        if (m.round == last - 2) return 'Quartas de final';
+        return 'Oitavas de final';
+    }
+  }
+
+  List<Widget> _brackets(AiTournament t) {
+    String title(AiMatch m) => _columnTitle(t, m);
+    const swipe =
+        'Arraste para o lado para ver as próximas rodadas. Toque numa '
+        'partida jogada para rever.';
+    switch (t.format) {
+      case AiTournamentFormat.roundRobin:
+        return const [];
+      case AiTournamentFormat.knockout:
+        return [
+          _bracketSection(
+            t,
+            'Chave',
+            _columns(t, (_) => true, title),
+            footer: swipe,
+          ),
+        ];
+      case AiTournamentFormat.cup:
+        return [
+          _bracketSection(
+            t,
+            'Mata-mata',
+            _columns(t, (m) => m.group == null, title),
+            footer: swipe,
+          ),
+        ];
+      case AiTournamentFormat.doubleElimination:
+        return [
+          _bracketSection(
+            t,
+            'Chave principal',
+            _columns(t, (m) => m.bracket == AiBracket.main, title),
+            footer: 'Quem perde aqui cai para a repescagem.',
+          ),
+          _bracketSection(
+            t,
+            'Repescagem',
+            _columns(t, (m) => m.bracket == AiBracket.losers, title),
+            footer: 'Quem perde na repescagem está fora.',
+          ),
+          _bracketSection(
+            t,
+            'Final',
+            _columns(t, (m) => m.bracket == AiBracket.finals, title),
+            footer:
+                'O campeão da chave principal enfrenta o da repescagem. Se '
+                'o da repescagem ganhar, tem a finalíssima.',
+          ),
+        ];
+    }
+  }
+
   void _watch(String gameId) => Navigator.of(
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => ReplayScreen(gameId: gameId)));
@@ -442,6 +579,14 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
               subtitle: 'O torneio segue até o fim entre os outros.',
             ),
           ],
+        ),
+      if (champion != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: AppButton(
+            label: 'Novo torneio',
+            onPressed: () => ref.read(aiTournamentProvider.notifier).abandon(),
+          ),
         ),
       if (mine != null)
         Padding(
@@ -487,20 +632,19 @@ class _AiTournamentState extends ConsumerState<AiTournamentScreen> {
           series: t.matches.first.bestOf > 1,
           lines: [for (final s in t.standings) _line(t, s)],
         ),
+      ..._brackets(t),
+      // Rounds of a table (pontos corridos, a copa's groups) stay a list.
       for (final group in _groups(t))
-        AppSection(
-          header: _roundLabel(t, t.matches[group.first]),
-          children: [
-            for (final i in group)
-              if (!t.matches[i].skipped) _matchTile(t, t.matches[i], theme),
-          ],
-        ),
-      if (champion != null)
-        AppButton(
-          label: 'Novo torneio',
-          onPressed: () => ref.read(aiTournamentProvider.notifier).abandon(),
-        )
-      else
+        if (t.matches[group.first].group != null ||
+            t.format == AiTournamentFormat.roundRobin)
+          AppSection(
+            header: _roundLabel(t, t.matches[group.first]),
+            children: [
+              for (final i in group)
+                if (!t.matches[i].skipped) _matchTile(t, t.matches[i], theme),
+            ],
+          ),
+      if (champion == null)
         AppTextButton(label: 'Desistir do torneio', onPressed: _abandon),
       const SizedBox(height: 24),
     ];
