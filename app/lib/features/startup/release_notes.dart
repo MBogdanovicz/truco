@@ -195,5 +195,8 @@ const releaseNotes = <ReleaseNote>[
   ReleaseNote(17, [
     'Torneio contra o computador: o mata-mata aparece em chaveamento, como '
         'nas copas de futebol, e o botão "Novo torneio" fica no alto da tela.',
+    'Conquistas dos torneios contra o computador corrigidas: os títulos '
+        'ficam todos guardados, e o Grand Slam conta a repescagem como um '
+        'formato próprio.',
   ]),
 ];
