@@ -18,3 +18,5 @@ python3 docs/store/tools/screenshots/compose.py /tmp/raw /tmp/loja
 uses `seed=1516` (a hand where Lu asks truco, Duda says "Seis!" and Rafa
 holds a manilha); `_tableMoment` in store_shots.dart searches from that seed.
 Captions are in `compose.py`.
+
+Feature graphic: `python3 docs/store/tools/screenshots/destaque.py /tmp/raw /tmp/loja`.
